@@ -62,7 +62,9 @@ class ActivityMonitor(private val context: Context) {
 
     fun start() {
         val screen = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_OFF) }
-        ContextCompat.registerReceiver(context, screenReceiver, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Exported: the unlock comes from SystemUI, which is not the system user, and a receiver that is
+        // not exported never hears it. Only the system may send either action, so no app can fake one.
+        ContextCompat.registerReceiver(context, screenReceiver, screen, ContextCompat.RECEIVER_EXPORTED)
         if (context.getSystemService(PowerManager::class.java).isInteractive &&
             !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
         ) {
