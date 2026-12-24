@@ -1,5 +1,6 @@
 package uk.co.ekult.ping
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -14,6 +15,10 @@ data class StoredReport(
     val battery: Int? = null,
     val charging: Boolean? = null,
     val steps: Long? = null,
+    val plugged: Boolean? = null,
+    val moved: Boolean? = null,
+    val unlocks: Int? = null,
+    @SerialName("screen_secs") val screenSecs: Long? = null,
 )
 
 @Serializable

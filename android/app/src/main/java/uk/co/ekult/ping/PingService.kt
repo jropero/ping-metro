@@ -1,7 +1,6 @@
 package uk.co.ekult.ping
 
 import android.Manifest.permission.ACCESS_FINE_LOCATION
-import android.Manifest.permission.ACTIVITY_RECOGNITION
 import android.annotation.SuppressLint
 import android.app.AlarmManager
 import android.app.Notification
@@ -11,11 +10,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.location.Location
 import android.os.BatteryManager
 import android.os.PowerManager
@@ -47,14 +43,13 @@ private const val NOTIFICATION_ID = 1
  * service would stop while the phone sleeps, and the alarm also brings the service back if the
  * system killed it.
  */
-class PingService : Service(), SensorEventListener {
+class PingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val reporting = Mutex()
     private lateinit var store: Store
     private lateinit var wakeLock: PowerManager.WakeLock
 
-    @Volatile
-    private var steps: Long? = null
+    private lateinit var activity: ActivityMonitor
 
     override fun onBind(intent: Intent?) = null
 
@@ -64,13 +59,7 @@ class PingService : Service(), SensorEventListener {
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:report")
             .apply { setReferenceCounted(false) }
-        // Stays registered: the counter may stop counting when nobody listens.
-        if (has(ACTIVITY_RECOGNITION)) {
-            val sensors = getSystemService(SensorManager::class.java)
-            sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)?.let {
-                sensors.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
-            }
-        }
+        activity = ActivityMonitor(this).also { it.start() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -107,7 +96,7 @@ class PingService : Service(), SensorEventListener {
     }
 
     override fun onDestroy() {
-        getSystemService(SensorManager::class.java).unregisterListener(this)
+        activity.stop()
         scope.cancel()
         wakeLock.release()
         super.onDestroy()
@@ -117,6 +106,7 @@ class PingService : Service(), SensorEventListener {
         val location = currentLocation()
         val battery = getSystemService(BatteryManager::class.java)
         val config = store.state.value
+        val seen = activity.take()
         store.queue.add(
             Report(
                 device = config.device,
@@ -128,7 +118,11 @@ class PingService : Service(), SensorEventListener {
                 battery = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                     .takeIf { it in 0..100 },
                 charging = battery.isCharging,
-                steps = steps,
+                steps = seen.steps,
+                plugged = isPlugged(),
+                moved = seen.moved,
+                unlocks = seen.use.unlocks,
+                screenSecs = seen.use.seconds,
             ),
         )
         val result = store.queue.drain { body -> upload(config.token, body) }
@@ -163,11 +157,10 @@ class PingService : Service(), SensorEventListener {
         }
     }
 
-    override fun onSensorChanged(event: SensorEvent) {
-        steps = event.values[0].toLong()
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    /** Not isCharging: that turns false on the charger once the battery is full. */
+    private fun isPlugged(): Boolean? =
+        registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)?.let { it != 0 }
 
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(

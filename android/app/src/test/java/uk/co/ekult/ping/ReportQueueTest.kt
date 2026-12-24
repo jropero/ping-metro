@@ -12,7 +12,7 @@ class ReportQueueTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun queue(maxSize: Int = 100) = ReportQueue(folder.root.resolve("queue"), maxSize)
+    private fun queue(keepSecs: Long = KEEP_SECS) = ReportQueue(folder.root.resolve("queue"), keepSecs)
     private fun report(n: Int) = Report(device = "a13", id = "report-000$n", at = 1_800_000_000L + n)
 
     @Test
@@ -60,8 +60,8 @@ class ReportQueueTest {
     }
 
     @Test
-    fun `survives a restart and drops the oldest when full`() {
-        (1..5).forEach { queue(maxSize = 3).add(report(it)) }
+    fun `survives a restart and drops what is too old`() {
+        (1..5).forEach { queue(keepSecs = 2).add(report(it)) }
         val sent = mutableListOf<String>()
         queue().drain { sent += it; SendResult.STORED }
         assertEquals((3..5).map { report(it).toJson() }, sent)

@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 
 private val SPANISH: Locale = Locale.forLanguageTag("es-ES")
 private val DATE = DateTimeFormatter.ofPattern("EEE d MMM", SPANISH)
+private const val DAYS_KEPT = KEEP_SECS / 86_400
 private val TIME = DateTimeFormatter.ofPattern("H:mm", SPANISH)
 
 /** One day of one phone: the route on a map, then stops and gaps. */
@@ -56,7 +57,7 @@ fun DayScreen(token: String, device: String, onBack: () -> Unit) {
         val to = date.plusDays(1).atStartOfDay(zone).toEpochSecond()
         fetched = withContext(Dispatchers.IO) {
             when (val answer = fetchHistory(token, device, from, to)) {
-                is Fetched.Ok -> Fetched.Ok(dayOf(answer.data))
+                is Fetched.Ok -> Fetched.Ok(dayOf(answer.data, zone))
                 Fetched.BadToken -> Fetched.BadToken
                 Fetched.Failed -> Fetched.Failed
             }
@@ -71,7 +72,7 @@ fun DayScreen(token: String, device: String, onBack: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             OutlinedButton(onBack) { Text("Volver", fontSize = 18.sp) }
-            OutlinedButton({ epochDay-- }) { Text("‹", fontSize = 22.sp) }
+            OutlinedButton({ epochDay-- }, enabled = date > LocalDate.now().minusDays(DAYS_KEPT - 1)) { Text("‹", fontSize = 22.sp) }
             Text(date.format(DATE), Modifier.weight(1f), fontSize = 20.sp, textAlign = TextAlign.Center)
             OutlinedButton({ epochDay++ }, enabled = date < LocalDate.now()) { Text("›", fontSize = 22.sp) }
         }
@@ -88,6 +89,7 @@ fun DayScreen(token: String, device: String, onBack: () -> Unit) {
                     day.route.isEmpty() -> Body("Ese día no hay ubicaciones.")
                     day.moments.none { it is Moment.Stop } -> Body("Sin paradas de más de 10 minutos.")
                 }
+                day?.activity?.let { ActivitySummary(it) }
                 day?.steps?.let { Body("Pasos: $it") }
             }
             if (day != null) {
@@ -108,6 +110,16 @@ fun DayScreen(token: String, device: String, onBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActivitySummary(activity: DayActivity) {
+    Column(Modifier.padding(bottom = 12.dp)) {
+        Body("Primer uso del móvil: ${activity.firstUse?.let(::clock) ?: "todavía no"}")
+        Body("En pie: ${activity.up?.let(::clock) ?: "sin señales"}")
+        activity.lastUse?.let { Body("Último uso: ${clock(it)}") }
+        HourBars(activity.hours)
     }
 }
 

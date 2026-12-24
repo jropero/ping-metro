@@ -1,0 +1,124 @@
+package uk.co.ekult.ping
+
+import android.Manifest.permission.ACTIVITY_RECOGNITION
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.hardware.TriggerEvent
+import android.hardware.TriggerEventListener
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import androidx.core.content.ContextCompat
+
+data class Seen(val steps: Long?, val moved: Boolean, val use: Use)
+
+/** Watches for signs of life between reports, only with sensors that let the phone sleep. */
+class ActivityMonitor(private val context: Context) {
+    private val sensors = context.getSystemService(SensorManager::class.java)
+    private val use = UseCounter()
+
+    @Volatile
+    private var steps: Long? = null
+
+    @Volatile
+    private var moved = false
+
+    private val stepListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            steps = event.values[0].toLong()
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    }
+
+    // Both wake the phone, so each is heard once per report and armed again by take().
+    private val tiltListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            sensors.unregisterListener(this)
+            movedBy("tilt")
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+    }
+    private val motionListener = object : TriggerEventListener() {
+        override fun onTrigger(event: TriggerEvent) = movedBy("significant motion")
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_USER_PRESENT -> use.unlocked(SystemClock.elapsedRealtime())
+                Intent.ACTION_SCREEN_OFF -> use.screenOff(SystemClock.elapsedRealtime())
+            }
+        }
+    }
+
+    fun start() {
+        val screen = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_OFF) }
+        ContextCompat.registerReceiver(context, screenReceiver, screen, ContextCompat.RECEIVER_NOT_EXPORTED)
+        if (context.getSystemService(PowerManager::class.java).isInteractive &&
+            !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        ) {
+            use.alreadyInUse(SystemClock.elapsedRealtime())
+        }
+        // Stays registered: the counter may stop counting when nobody listens.
+        if (context.has(ACTIVITY_RECOGNITION)) listen(stepListener, Sensor.TYPE_STEP_COUNTER)
+        armMovement()
+    }
+
+    fun stop() {
+        context.unregisterReceiver(screenReceiver)
+        sensors.unregisterListener(stepListener)
+        disarmMovement()
+    }
+
+    /** What was seen since the last call. */
+    fun take(): Seen {
+        val seen = Seen(steps, moved, use.take(SystemClock.elapsedRealtime()))
+        moved = false
+        disarmMovement()
+        armMovement()
+        return seen
+    }
+
+    private fun movedBy(sensor: String) {
+        Log.i(TAG, "moved: $sensor")
+        moved = true
+    }
+
+    private fun armMovement() {
+        listen(tiltListener, TYPE_TILT_DETECTOR)
+        sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let {
+            sensors.requestTriggerSensor(motionListener, it)
+        }
+    }
+
+    private fun disarmMovement() {
+        sensors.unregisterListener(tiltListener)
+        sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let {
+            sensors.cancelTriggerSensor(motionListener, it)
+        }
+    }
+
+    private fun listen(listener: SensorEventListener, type: Int) {
+        // Either variant: some phones only have the wake-up one, which getDefaultSensor may not give.
+        val sensor = sensors.getDefaultSensor(type) ?: sensors.getSensorList(type).firstOrNull()
+        if (sensor == null) {
+            Log.w(TAG, "no sensor of type $type")
+        } else {
+            sensors.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+    }
+
+    private companion object {
+        /** Sensor.TYPE_TILT_DETECTOR, hidden from the SDK; both phones have it, without a permission. */
+        const val TYPE_TILT_DETECTOR = 22
+    }
+}
