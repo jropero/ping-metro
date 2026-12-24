@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Runs ping.php under PHP's built-in server, in a copy of the live folder layout.
+# Runs ping.php and reports.php under PHP's built-in server, in a copy of the live folder layout.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 port="${PORT:-8098}"
 url="http://127.0.0.1:$port/ping/ping.php"
+read_url="http://127.0.0.1:$port/ping/reports.php"
 token=smoke-test-token
+read_token=smoke-read-token
 site="$(mktemp -d)"
 server=
 trap '[ -z "$server" ] || kill "$server" 2>/dev/null || true; rm -rf "$site"' EXIT
@@ -82,5 +84,39 @@ same 'stored values' \
   "a13|$now|40.4|-3.7|13|68|0|1200"
 same 'position is null' "$(query "SELECT lat IS NULL AND lon IS NULL FROM reports WHERE id = 'report-0002'")" 1
 same 'database is private' "$(stat -c %a "$db")" 600
+
+# Reading
+url="$read_url"
+get() { expect "$1" "$2" -H "X-Ping-Token: $read_token" -G "${@:3}"; }
+expect 'read: no token configured' 503
+printf '%s' "$read_token" | sha256sum | cut -d' ' -f1 > "$site/ping-data/read-token.sha256"
+expect 'read: no token' 401
+expect 'read: the sending token cannot read' 401 -H "X-Ping-Token: $token"
+expect 'read: POST' 405 -H "X-Ping-Token: $read_token" -d '{}'
+
+get 'latest' 200
+same 'latest: newest report and newest position' \
+  "$(jq -c '[.latest[] | [.device, .report.battery, .report.lat, .position.lat, .report.charging, .position.charging]]' "$site/out")" \
+  '[["a13",67,null,40.4,null,false]]'
+same 'latest: server time' "$(jq '.now >= '"$now" "$site/out")" true
+
+range=(-d device=a13 -d "from=$now" -d "to=$((now + 1))")
+get 'history' 200 "${range[@]}"
+same 'history: both reports' "$(jq -c '[.reports[].battery] | sort' "$site/out")" '[67,68]'
+get 'history: end is exclusive' 200 -d device=a13 -d "from=$((now - 60))" -d "to=$now"
+same 'history: empty' "$(jq -c .reports "$site/out")" '[]'
+get 'history: unknown device' 200 -d device=other -d "from=$now" -d "to=$((now + 1))"
+same 'history: nothing for another device' "$(jq -c .reports "$site/out")" '[]'
+get 'history: bad device' 400 -d 'device=../x' -d "from=$now" -d "to=$((now + 1))"
+get 'history: device as a list' 400 -d 'device[]=a13' -d "from=$now" -d "to=$((now + 1))"
+get 'history: missing range' 400 -d device=a13
+get 'history: bad range' 400 -d device=a13 -d from=5 -d to=5
+get 'history: range too long' 400 -d device=a13 -d from=0 -d to=9999999
+rm "$db"
+get 'latest without a database' 200
+same 'latest without a database: empty' "$(jq -c .latest "$site/out")" '[]'
+url="http://127.0.0.1:$port/ping/common.php"
+expect 'common.php does nothing by itself' 200
+same 'common.php prints nothing' "$(cat "$site/out")" ''
 
 echo "ok: $passed checks"

@@ -1,0 +1,86 @@
+<?php
+// Reads reports back: GET, header "X-Ping-Token: <PING_READ_TOKEN>". See README.md.
+declare(strict_types=1);
+
+require __DIR__ . '/common.php';
+
+const MAX_RANGE_SECS = 32 * 86400;
+const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps';
+
+/** Unix seconds from the query string. */
+function seconds(string $name): int
+{
+    $value = filter_var($_GET[$name] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    if (!is_int($value)) {
+        respond(400, ['error' => "invalid $name"]);
+    }
+    return $value;
+}
+
+function report(array $row): array
+{
+    $row['charging'] = $row['charging'] === null ? null : (bool) $row['charging'];
+    return $row;
+}
+
+require_method('GET');
+require_token('read-token.sha256');
+
+$history = $_GET !== [];
+if ($history) {
+    $device = $_GET['device'] ?? null;
+    if (!is_string($device) || !preg_match('/\A[a-z0-9-]{1,32}\z/', $device)) {
+        respond(400, ['error' => 'invalid device']);
+    }
+    $from = seconds('from');
+    $to = seconds('to');
+    if ($to <= $from || $to - $from > MAX_RANGE_SECS) {
+        respond(400, ['error' => 'invalid range']);
+    }
+}
+
+$file = DATA_DIR . '/ping.sqlite';
+if (!is_file($file)) {
+    respond(200, ['now' => time(), $history ? 'reports' : 'latest' => []]);
+}
+
+try {
+    $db = new PDO("sqlite:$file", null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+    if ($history) {
+        $query = $db->prepare(
+            'SELECT ' . COLUMNS . ' FROM reports WHERE device = ? AND at >= ? AND at < ? ORDER BY at, received_at'
+        );
+        $query->bindValue(1, $device);
+        $query->bindValue(2, $from, PDO::PARAM_INT);
+        $query->bindValue(3, $to, PDO::PARAM_INT);
+        $query->execute();
+        $body = ['reports' => array_map(report(...), $query->fetchAll())];
+    } else {
+        $newest = ' FROM reports WHERE device = ? %s ORDER BY at DESC, received_at DESC, rowid DESC LIMIT 1';
+        $any = $db->prepare('SELECT ' . COLUMNS . sprintf($newest, ''));
+        $located = $db->prepare('SELECT ' . COLUMNS . sprintf($newest, 'AND lat IS NOT NULL'));
+        $latest = [];
+        foreach ($db->query('SELECT DISTINCT device FROM reports ORDER BY device')->fetchAll() as $row) {
+            $any->execute([$row['device']]);
+            $located->execute([$row['device']]);
+            $position = $located->fetch();
+            $latest[] = [
+                'device' => $row['device'],
+                'report' => report($any->fetch()),
+                'position' => $position === false ? null : report($position),
+            ];
+            $any->closeCursor();
+            $located->closeCursor();
+        }
+        $body = ['latest' => $latest];
+    }
+} catch (Throwable $e) {
+    error_log('ping: ' . $e->getMessage());
+    respond(500, ['error' => 'could not read the reports']);
+}
+
+respond(200, ['now' => time()] + $body);

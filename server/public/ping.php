@@ -1,26 +1,12 @@
 <?php
 // Receives one report from the phone: POST, JSON body, header "X-Ping-Token: <token>".
 // (Not "Authorization": some shared hosts strip it before PHP sees it.)
-//
-// Data lives outside the web root, two levels above this folder:
-//   <site>/public_html/ping/ping.php
-//   <site>/ping-data/token.sha256   SHA-256 of PING_TOKEN, written by the deploy
-//   <site>/ping-data/ping.sqlite    created on the first valid report
 declare(strict_types=1);
 
-ini_set('display_errors', '0');
+require __DIR__ . '/common.php';
 
 const MAX_BODY_BYTES = 8192;
 const MAX_CLOCK_AHEAD_SECS = 86400;
-
-function respond(int $status, array $body): never
-{
-    http_response_code($status);
-    header('Content-Type: application/json');
-    header('Cache-Control: no-store');
-    echo json_encode($body);
-    exit;
-}
 
 function invalid(string $field): never
 {
@@ -77,23 +63,8 @@ function database(string $file): PDO
     return $db;
 }
 
-$dataDir = dirname(__DIR__, 2) . '/ping-data';
-
-if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
-    header('Allow: POST');
-    respond(405, ['error' => 'use POST']);
-}
-
-$expected = is_file("$dataDir/token.sha256")
-    ? trim((string) file_get_contents("$dataDir/token.sha256"))
-    : '';
-if (!preg_match('/^[0-9a-f]{64}$/', $expected)) {
-    error_log('ping: token.sha256 is missing or malformed');
-    respond(503, ['error' => 'not configured']);
-}
-if (!hash_equals($expected, hash('sha256', $_SERVER['HTTP_X_PING_TOKEN'] ?? ''))) {
-    respond(401, ['error' => 'bad token']);
-}
+require_method('POST');
+require_token('token.sha256');
 
 $raw = (string) file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES + 1);
 if (strlen($raw) > MAX_BODY_BYTES) {
@@ -130,7 +101,7 @@ if ($charging !== null && !is_bool($charging)) {
 
 try {
     // A retry of a report that did arrive has the same id: stored once, still answered ok.
-    $insert = database("$dataDir/ping.sqlite")->prepare(
+    $insert = database(DATA_DIR . '/ping.sqlite')->prepare(
         'INSERT INTO reports
            (device, id, at, received_at, lat, lon, accuracy, battery, charging, steps)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)

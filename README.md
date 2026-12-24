@@ -1,9 +1,10 @@
 # ping-metro
 
 An Android phone reports its position and battery every few minutes to a small PHP endpoint.
-Only the endpoint exists so far. Target phone: [DEVICE_INFO.md](DEVICE_INFO.md).
+Another phone reads them back. Sender: [DEVICE_INFO.md](DEVICE_INFO.md); viewer and development
+phone: [DEVICE_INFO_MOTO_G55.md](DEVICE_INFO_MOTO_G55.md). The app is in `android/`.
 
-## Endpoint
+## Sending
 
 `POST https://ekult.co.uk/ping/ping.php`, header `X-Ping-Token: <PING_TOKEN>`, JSON body:
 
@@ -24,17 +25,29 @@ a retry; `500` and `503` may.
 Reports go to `ping-data/ping.sqlite`, next to `public_html` and so not reachable from the web.
 There is no backup and nothing is deleted automatically.
 
+## Reading
+
+`GET https://ekult.co.uk/ping/reports.php`, header `X-Ping-Token: <PING_READ_TOKEN>` (the sending
+token gets a `401`, so the sender's phone cannot read positions).
+
+- No parameters: `{"now": …, "latest": [{"device", "report", "position"}]}`, one entry per device.
+  `report` is the newest report, `position` the newest one with a position (or `null`).
+- `?device=a13&from=…&to=…` (Unix seconds, `to` exclusive, at most 32 days):
+  `{"now": …, "reports": […]}`, oldest first.
+
 ## Test
 
-`bash server/tests/smoke.sh` (needs `php-cli` and `php-sqlite3`).
+`bash server/tests/smoke.sh` (needs `php-cli`, `php-sqlite3` and `jq`).
+
+App: `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`.
 
 ## Deployment
 
 `.github/workflows/deploy.yml` tests and deploys `server/public/` on every push to `main` that
 touches `server/`, or by hand with `gh workflow run deploy.yml`.
 
-- Secrets: `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`, `PING_TOKEN`
+- Secrets: `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`, `PING_TOKEN`, `PING_READ_TOKEN`
 - Variables: `SSH_HOST_FP`, `DEPLOY_PATH` (must end in `/public_html/ping`; the deploy deletes
   anything else in that folder)
 
-To change the token, set `PING_TOKEN` again, run the workflow and update the phone.
+To change a token, set its secret again, run the workflow and update the phone that uses it.
