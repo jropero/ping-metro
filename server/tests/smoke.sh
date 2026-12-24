@@ -5,6 +5,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 port="${PORT:-8098}"
 url="http://127.0.0.1:$port/ping/ping.php"
+send_url="$url"
 read_url="http://127.0.0.1:$port/ping/reports.php"
 token=smoke-test-token
 read_token=smoke-read-token
@@ -112,6 +113,50 @@ get 'history: device as a list' 400 -d 'device[]=a13' -d "from=$now" -d "to=$((n
 get 'history: missing range' 400 -d device=a13
 get 'history: bad range' 400 -d device=a13 -d from=5 -d to=5
 get 'history: range too long' 400 -d device=a13 -d from=0 -d to=9999999
+
+# Activity fields
+active="{$base,\"id\":\"report-0003\",\"plugged\":true,\"moved\":false,\"unlocks\":2,\"screen_secs\":95}"
+url="$send_url"
+post 'activity report' 200 "$active"
+post 'bad moved' 400 "{$base,\"id\":\"report-0004\",\"moved\":1}"
+post 'bad plugged' 400 "{$base,\"id\":\"report-0004\",\"plugged\":\"yes\"}"
+post 'bad unlocks' 400 "{$base,\"id\":\"report-0004\",\"unlocks\":-1}"
+post 'bad screen_secs' 400 "{$base,\"id\":\"report-0004\",\"screen_secs\":1.5}"
+url="$read_url"
+get 'activity in the history' 200 "${range[@]}"
+same 'activity values' \
+  "$(jq -c '.reports[] | select(.id == "report-0003") | [.plugged, .moved, .unlocks, .screen_secs]' "$site/out")" \
+  '[true,false,2,95]'
+
+# Deletion after 7 days, by reading (the daily call) and by sending
+week=$((7 * 86400))
+old() { query "INSERT INTO reports (device, id, at, received_at, lat, lon) VALUES ('$1', 'old-$2', $3, $3, 1, 2) RETURNING 1" > /dev/null; }
+old gone 1 $((now - week - 60))
+old a13 2 $((now - week + 600))
+get 'reading deletes' 200
+same 'reading: a silent phone is deleted too' "$(jq -c '[.latest[].device]' "$site/out")" '["a13"]'
+same 'reading: only the old one' "$(query "SELECT group_concat(id) FROM reports WHERE id LIKE 'old-%'")" old-2
+old gone 3 $((now - week - 60))
+url="$send_url"
+post 'sending deletes' 200 "{$base,\"id\":\"report-0005\"}"
+same 'sending: only the old one' "$(query "SELECT group_concat(id) FROM reports WHERE id LIKE 'old-%'")" old-2
+
+# A database made by the first version, without the activity columns
+upgrade() {
+  rm "$db"
+  php -r '$d = new PDO("sqlite:" . $argv[1]); $d->exec("CREATE TABLE reports (device TEXT NOT NULL, id TEXT NOT NULL,
+    at INTEGER NOT NULL, received_at INTEGER NOT NULL, lat REAL, lon REAL, accuracy REAL, battery INTEGER,
+    charging INTEGER, steps INTEGER, PRIMARY KEY (device, id))");
+    $d->exec("INSERT INTO reports (device, id, at, received_at, battery) VALUES (\"a13\", \"first-01\", $argv[2], $argv[2], 44)");' "$db" "$now"
+}
+upgrade
+post 'upgrade by sending' 200 "$active"
+same 'upgrade: both rows' "$(query 'SELECT COUNT(*), SUM(unlocks), MIN(battery) FROM reports')" '2|2|44'
+upgrade
+url="$read_url"
+get 'upgrade by reading' 200
+same 'upgrade: old row reads back' "$(jq -c '.latest[0].report | [.battery, .moved]' "$site/out")" '[44,null]'
+
 rm "$db"
 get 'latest without a database' 200
 same 'latest without a database: empty' "$(jq -c .latest "$site/out")" '[]'

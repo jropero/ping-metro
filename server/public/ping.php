@@ -39,28 +39,14 @@ function integer(array $in, string $field, int $min, int $max): ?int
     return $v;
 }
 
-function database(string $file): PDO
+/** Optional true/false, as SQLite stores it; null when absent. */
+function flag(array $in, string $field): ?int
 {
-    umask(0077);
-    $db = new PDO("sqlite:$file", null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_TIMEOUT => 5,
-    ]);
-    $db->exec('CREATE TABLE IF NOT EXISTS reports (
-        device      TEXT NOT NULL,
-        id          TEXT NOT NULL,
-        at          INTEGER NOT NULL,
-        received_at INTEGER NOT NULL,
-        lat         REAL,
-        lon         REAL,
-        accuracy    REAL,
-        battery     INTEGER,
-        charging    INTEGER,
-        steps       INTEGER,
-        PRIMARY KEY (device, id)
-    )');
-    $db->exec('CREATE INDEX IF NOT EXISTS reports_device_at ON reports (device, at)');
-    return $db;
+    $v = $in[$field] ?? null;
+    if ($v !== null && !is_bool($v)) {
+        invalid($field);
+    }
+    return $v === null ? null : (int) $v;
 }
 
 require_method('POST');
@@ -94,23 +80,27 @@ if (($lat === null) !== ($lon === null)) {
 $accuracy = number($in, 'accuracy', 0, 1000000);
 $battery = integer($in, 'battery', 0, 100);
 $steps = integer($in, 'steps', 0, PHP_INT_MAX);
-$charging = $in['charging'] ?? null;
-if ($charging !== null && !is_bool($charging)) {
-    invalid('charging');
-}
+$charging = flag($in, 'charging');
+$plugged = flag($in, 'plugged');
+$moved = flag($in, 'moved');
+$unlocks = integer($in, 'unlocks', 0, 100000);
+$screenSecs = integer($in, 'screen_secs', 0, 7 * 86400);
 
 try {
     // A retry of a report that did arrive has the same id: stored once, still answered ok.
-    $insert = database(DATA_DIR . '/ping.sqlite')->prepare(
+    $db = database();
+    $insert = $db->prepare(
         'INSERT INTO reports
-           (device, id, at, received_at, lat, lon, accuracy, battery, charging, steps)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (device, id, at, received_at, lat, lon, accuracy, battery, charging, steps,
+            plugged, moved, unlocks, screen_secs)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (device, id) DO NOTHING'
     );
     $insert->execute([
         $device, $id, $at, time(), $lat, $lon, $accuracy, $battery,
-        $charging === null ? null : (int) $charging, $steps,
+        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs,
     ]);
+    delete_old_reports($db);
 } catch (Throwable $e) {
     error_log('ping: ' . $e->getMessage());
     respond(500, ['error' => 'could not store the report']);

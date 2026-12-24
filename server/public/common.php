@@ -12,6 +12,9 @@ ini_set('display_errors', '0');
 
 define('DATA_DIR', dirname(__DIR__, 2) . '/ping-data');
 
+/** Nothing is kept longer than this. */
+const KEEP_SECS = 7 * 86400;
+
 function respond(int $status, array $body): never
 {
     http_response_code($status);
@@ -40,4 +43,41 @@ function require_token(string $hashFile): void
     if (!hash_equals($expected, hash('sha256', $_SERVER['HTTP_X_PING_TOKEN'] ?? ''))) {
         respond(401, ['error' => 'bad token']);
     }
+}
+
+/** Opens the database, creating it or adding the columns an older version lacks. */
+function database(): PDO
+{
+    umask(0077);
+    $db = new PDO('sqlite:' . DATA_DIR . '/ping.sqlite', null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_TIMEOUT => 5,
+    ]);
+    // Overwrite deleted rows instead of leaving them readable in the file.
+    $db->exec('PRAGMA secure_delete = ON');
+    $db->exec('CREATE TABLE IF NOT EXISTS reports (
+        device      TEXT NOT NULL,
+        id          TEXT NOT NULL,
+        at          INTEGER NOT NULL,
+        received_at INTEGER NOT NULL,
+        lat         REAL,
+        lon         REAL,
+        accuracy    REAL,
+        battery     INTEGER,
+        charging    INTEGER,
+        steps       INTEGER,
+        PRIMARY KEY (device, id)
+    )');
+    $db->exec('CREATE INDEX IF NOT EXISTS reports_device_at ON reports (device, at)');
+    $existing = array_column($db->query('PRAGMA table_info(reports)')->fetchAll(), 'name');
+    foreach (array_diff(['plugged', 'moved', 'unlocks', 'screen_secs'], $existing) as $column) {
+        $db->exec("ALTER TABLE reports ADD COLUMN $column INTEGER");
+    }
+    return $db;
+}
+
+function delete_old_reports(PDO $db): void
+{
+    $db->prepare('DELETE FROM reports WHERE at < ?')->execute([time() - KEEP_SECS]);
 }

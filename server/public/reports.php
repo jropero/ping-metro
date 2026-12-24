@@ -1,11 +1,13 @@
 <?php
 // Reads reports back: GET, header "X-Ping-Token: <PING_READ_TOKEN>". See README.md.
+// Also deletes old ones: called once a day (cleanup.yml) in case the phone goes silent.
 declare(strict_types=1);
 
 require __DIR__ . '/common.php';
 
 const MAX_RANGE_SECS = 32 * 86400;
-const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps';
+const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps,
+    plugged, moved, unlocks, screen_secs';
 
 /** Unix seconds from the query string. */
 function seconds(string $name): int
@@ -19,7 +21,9 @@ function seconds(string $name): int
 
 function report(array $row): array
 {
-    $row['charging'] = $row['charging'] === null ? null : (bool) $row['charging'];
+    foreach (['charging', 'plugged', 'moved'] as $flag) {
+        $row[$flag] = $row[$flag] === null ? null : (bool) $row[$flag];
+    }
     return $row;
 }
 
@@ -39,17 +43,13 @@ if ($history) {
     }
 }
 
-$file = DATA_DIR . '/ping.sqlite';
-if (!is_file($file)) {
+if (!is_file(DATA_DIR . '/ping.sqlite')) {
     respond(200, ['now' => time(), $history ? 'reports' : 'latest' => []]);
 }
 
 try {
-    $db = new PDO("sqlite:$file", null, null, [
-        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        PDO::ATTR_TIMEOUT => 5,
-    ]);
+    $db = database();
+    delete_old_reports($db);
     if ($history) {
         $query = $db->prepare(
             'SELECT ' . COLUMNS . ' FROM reports WHERE device = ? AND at >= ? AND at < ? ORDER BY at, received_at'

@@ -1,0 +1,29 @@
+name: Delete old reports
+
+# reports.php deletes everything older than 7 days whenever it is read. This is the daily read that
+# makes it happen even when no phone sends or looks.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read once
+        shell: bash
+        env:
+          PING_READ_TOKEN: ${{ secrets.PING_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The answer holds positions: never print or keep it.
+          got="$(printf 'X-Ping-Token: %s' "$PING_READ_TOKEN" | curl -sS -m 30 --retry 3 --retry-all-errors \
+            -o /dev/null -w '%{http_code}' -H @- https://ekult.co.uk/ping/reports.php)"
+          if [ "$got" != 200 ]; then
+            echo "Expected 200, got $got" >&2
+            exit 1
+          fi

@@ -18,12 +18,17 @@ phone: [DEVICE_INFO_MOTO_G55.md](DEVICE_INFO_MOTO_G55.md). The app is in `androi
 | `battery` | no | 0-100 |
 | `charging` | no | `true` / `false` |
 | `steps` | no | step counter value |
+| `plugged` | no | `true` while on a charger |
+| `moved` | no | `true` if the phone was moved since the previous report |
+| `unlocks` | no | times unlocked since the previous report |
+| `screen_secs` | no | seconds in use (screen on and unlocked) since the previous report |
 
 `200` means stored (`duplicate: true` if it already was). `400`, `401` and `413` will not succeed on
 a retry; `500` and `503` may.
 
 Reports go to `ping-data/ping.sqlite`, next to `public_html` and so not reachable from the web.
-There is no backup and nothing is deleted automatically.
+**Reports older than 7 days are deleted**, positions included: on every report, on every read, and
+once a day by `.github/workflows/cleanup.yml` in case both phones go silent. There is no backup.
 
 ## Reading
 
