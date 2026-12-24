@@ -63,7 +63,12 @@ jobs:
             exit 1
           fi
           tmp="$(mktemp)"
-          ssh-keyscan -T 10 -t ed25519 -p "$SSH_PORT" "$SSH_HOST" 2>/dev/null > "$tmp" || true
+          # The server sometimes does not answer the first time.
+          for _ in 1 2 3 4; do
+            ssh-keyscan -T 10 -t ed25519 -p "$SSH_PORT" "$SSH_HOST" 2>/dev/null > "$tmp" || true
+            [ ! -s "$tmp" ] || break
+            sleep 5
+          done
           if [ ! -s "$tmp" ]; then
             echo "ssh-keyscan returned no ED25519 host key" >&2
             exit 1

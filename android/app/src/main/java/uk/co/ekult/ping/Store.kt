@@ -9,7 +9,12 @@ import kotlinx.coroutines.flow.asStateFlow
 
 const val TAG = "PingMetro"
 
+enum class Role { SEND, VIEW }
+
 data class PingState(
+    /** Which screen this phone shows; null until chosen. Sending does not depend on it. */
+    val role: Role?,
+    val readToken: String,
     val enabled: Boolean,
     val device: String,
     val token: String,
@@ -33,6 +38,10 @@ class Store private constructor(context: Context) {
         putString("token", token)
     }
 
+    fun setRole(role: Role) = update { putString("role", role.name) }
+
+    fun setReadToken(token: String) = update { putString("readToken", token) }
+
     fun setEnabled(enabled: Boolean) = update {
         putBoolean("enabled", enabled)
         if (!enabled) remove("problem")
@@ -53,6 +62,8 @@ class Store private constructor(context: Context) {
     }
 
     private fun read() = PingState(
+        role = Role.entries.find { it.name == prefs.getString("role", null) },
+        readToken = prefs.getString("readToken", null).orEmpty(),
         enabled = prefs.getBoolean("enabled", false),
         device = prefs.getString("device", null).orEmpty(),
         token = prefs.getString("token", null).orEmpty(),
