@@ -3,7 +3,7 @@
 .kotlin/
 build/
 captures/
-/local.properties
+local.properties
 *.apk
 *.aab
 
