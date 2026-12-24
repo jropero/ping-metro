@@ -1,7 +1,6 @@
 package uk.co.ekult.ping
 
 import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.provider.Settings
 import android.text.format.DateUtils
@@ -51,7 +50,6 @@ fun SenderScreen(store: Store, state: PingState) {
     }
 }
 
-@SuppressLint("BatteryLife") // sideloaded, and the whole point of the app is to run all day
 @Composable
 private fun AccessSteps(access: Access, onChange: () -> Unit) {
     val context = LocalContext.current
@@ -68,14 +66,7 @@ private fun AccessSteps(access: Access, onChange: () -> Unit) {
         }
         else -> {
             Body("3 de 3. Permite que la app funcione con la pantalla apagada.")
-            BigButton("Permitir en segundo plano") {
-                context.startActivity(
-                    Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        "package:${context.packageName}".toUri(),
-                    ),
-                )
-            }
+            BigButton("Permitir en segundo plano") { context.askToIgnoreBatteryOptimizations() }
         }
     }
     // Android stops asking after two refusals; then only the settings page works.

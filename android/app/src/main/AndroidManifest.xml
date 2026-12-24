@@ -41,6 +41,10 @@
             android:foregroundServiceType="location" />
 
         <receiver
+            android:name=".AlertReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".RestartReceiver"
             android:exported="false">
             <intent-filter>

@@ -1,8 +1,11 @@
 package uk.co.ekult.ping
 
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -60,9 +63,49 @@ fun ViewerScreen(store: Store, state: PingState, onDay: (device: String) -> Unit
     when {
         shown == null -> if (problem == null) Title("Cargando…")
         shown.latest.isEmpty() -> Title("Todavía no hay datos")
-        else -> shown.latest.forEach { DeviceCard(it, shown.now) { onDay(it.device) } }
+        else -> shown.latest.forEach { item ->
+            DeviceCard(item, shown.now) { onDay(item.device) }
+            AlertSettings(item, store, state)
+        }
     }
     SmallButton("Actualizar") { refresh++ }
+}
+
+/** Alerts about one phone at a time. */
+@Composable
+private fun AlertSettings(item: DeviceLatest, store: Store, state: PingState) {
+    val context = LocalContext.current
+    fun begin() {
+        store.watch(item.device)
+        AlertReceiver.start(context)
+        if (!context.readAccess().battery) context.askToIgnoreBatteryOptimizations()
+    }
+    val request = rememberLauncherForActivityResult(RequestPermission()) { granted ->
+        if (granted) {
+            begin()
+        } else {
+            Toast.makeText(context, "Sin permiso de notificaciones no hay avisos", Toast.LENGTH_LONG).show()
+        }
+    }
+    if (state.watched != item.device) {
+        SmallButton("Avisarme de este móvil") {
+            if (context.has(POST_NOTIFICATIONS)) begin() else request.launch(POST_NOTIFICATIONS)
+        }
+        return
+    }
+    Body("Avisos activados: sin datos, batería baja" + if (state.home == null) "." else " y fuera de casa.")
+    val lat = item.position?.lat
+    val lon = item.position?.lon
+    if (lat != null && lon != null) {
+        SmallButton(if (state.home == null) "Su casa es la ubicación actual" else "Cambiar su casa a la actual") {
+            store.setHome(Point(lat, lon))
+            AlertReceiver.start(context)
+        }
+    }
+    SmallButton("Quitar los avisos") {
+        store.watch(null)
+        AlertReceiver.stop(context)
+    }
 }
 
 @Composable

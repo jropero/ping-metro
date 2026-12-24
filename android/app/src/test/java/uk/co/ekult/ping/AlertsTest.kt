@@ -1,0 +1,63 @@
+package uk.co.ekult.ping
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AlertsTest {
+    private val now = 1_800_000_000L
+    private val home = Point(40.0, -3.7)
+
+    /** [north] metres from home. */
+    private fun phone(
+        ago: Long = 60, battery: Int = 80, plugged: Boolean = false, north: Double = 0.0, accuracy: Double = 10.0,
+    ): DeviceLatest {
+        val report = StoredReport(
+            now - ago, 40.0 + north / 111_195, -3.7, accuracy, battery = battery, plugged = plugged,
+        )
+        return DeviceLatest("a13", report, report)
+    }
+
+    private fun alerts(item: DeviceLatest, vararg before: Alert, home: Point? = this.home) =
+        alertsOf(item, now, home, before.toSet())
+
+    @Test
+    fun `all well`() = assertEquals(emptySet<Alert>(), alerts(phone()))
+
+    @Test
+    fun `silent after 20 minutes`() {
+        assertEquals(emptySet<Alert>(), alerts(phone(ago = 1200)))
+        assertEquals(setOf(Alert.SILENT), alerts(phone(ago = 1201)))
+    }
+
+    @Test
+    fun `low battery until charging or clearly better`() {
+        assertEquals(emptySet<Alert>(), alerts(phone(battery = 20)))
+        assertEquals(setOf(Alert.LOW_BATTERY), alerts(phone(battery = 19)))
+        assertEquals(emptySet<Alert>(), alerts(phone(battery = 19, plugged = true)))
+        assertEquals(setOf(Alert.LOW_BATTERY), alerts(phone(battery = 24), Alert.LOW_BATTERY))
+        assertEquals(emptySet<Alert>(), alerts(phone(battery = 25), Alert.LOW_BATTERY))
+    }
+
+    @Test
+    fun `away needs more than a vague position`() {
+        assertEquals(emptySet<Alert>(), alerts(phone(north = 205.0)))
+        assertEquals(setOf(Alert.AWAY), alerts(phone(north = 215.0)))
+        assertEquals(emptySet<Alert>(), alerts(phone(north = 900.0, accuracy = 800.0)))
+        assertEquals(setOf(Alert.AWAY), alerts(phone(north = 160.0), Alert.AWAY))
+        assertEquals(emptySet<Alert>(), alerts(phone(north = 140.0), Alert.AWAY))
+        assertEquals(emptySet<Alert>(), alerts(phone(north = 5000.0), home = null))
+        assertEquals(emptySet<Alert>(), alerts(phone().copy(position = null)))
+    }
+
+    @Test
+    fun `texts`() {
+        assertEquals(
+            "El móvil no envía datos desde hace 25 min. Puede estar apagado o sin conexión.",
+            alertText(Alert.SILENT, phone(ago = 1500), now),
+        )
+        assertEquals(
+            "Le queda un 15 % de batería y no está cargando.",
+            alertText(Alert.LOW_BATTERY, phone(battery = 15), now),
+        )
+    }
+}

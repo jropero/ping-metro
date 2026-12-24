@@ -15,6 +15,10 @@ data class PingState(
     /** Which screen this phone shows; null until chosen. Sending does not depend on it. */
     val role: Role?,
     val readToken: String,
+    /** The phone this one gets alerts about. */
+    val watched: String?,
+    /** Where the watched phone lives. */
+    val home: Point?,
     val enabled: Boolean,
     val device: String,
     val token: String,
@@ -42,6 +46,31 @@ class Store private constructor(context: Context) {
 
     fun setReadToken(token: String) = update { putString("readToken", token) }
 
+    /** Starts from nothing: what was wrong with another phone says nothing about this one. */
+    fun watch(device: String?) = update {
+        if (device == null) remove("watched") else putString("watched", device)
+        listOf("alerts", "homeLat", "homeLon").forEach { remove(it) }
+        putLong("lastCheckAt", System.currentTimeMillis())
+    }
+
+    /** As text: SharedPreferences has no Double, and Float is metres off. */
+    fun setHome(home: Point) = update {
+        putString("homeLat", home.lat.toString())
+        putString("homeLon", home.lon.toString())
+    }
+
+    val activeAlerts: Set<Alert>
+        get() = prefs.getStringSet("alerts", null).orEmpty()
+            .mapNotNull { name -> Alert.entries.find { it.name == name } }.toSet()
+
+    /** Last time the server answered an alert check, Unix milliseconds. */
+    val lastCheckAt: Long get() = prefs.getLong("lastCheckAt", 0)
+
+    fun checked(alerts: Set<Alert>, reached: Boolean) = update {
+        putStringSet("alerts", alerts.map { it.name }.toSet())
+        if (reached) putLong("lastCheckAt", System.currentTimeMillis())
+    }
+
     fun setEnabled(enabled: Boolean) = update {
         putBoolean("enabled", enabled)
         if (!enabled) remove("problem")
@@ -61,9 +90,17 @@ class Store private constructor(context: Context) {
         mutableState.value = read()
     }
 
+    private fun readHome(): Point? {
+        val lat = prefs.getString("homeLat", null)?.toDoubleOrNull() ?: return null
+        val lon = prefs.getString("homeLon", null)?.toDoubleOrNull() ?: return null
+        return Point(lat, lon)
+    }
+
     private fun read() = PingState(
         role = Role.entries.find { it.name == prefs.getString("role", null) },
         readToken = prefs.getString("readToken", null).orEmpty(),
+        watched = prefs.getString("watched", null),
+        home = readHome(),
         enabled = prefs.getBoolean("enabled", false),
         device = prefs.getString("device", null).orEmpty(),
         token = prefs.getString("token", null).orEmpty(),

@@ -11,7 +11,9 @@ class RestartReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
-        if (!Store.get(context).state.value.enabled) return
+        val state = Store.get(context).state.value
+        if (state.watched != null) AlertReceiver.start(context)
+        if (!state.enabled) return
         try {
             PingService.start(context)
         } catch (e: IllegalStateException) {
