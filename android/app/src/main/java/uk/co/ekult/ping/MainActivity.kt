@@ -16,7 +16,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +42,11 @@ private fun PingScreen() {
     val context = LocalContext.current
     val store = remember { Store.get(context) }
     val state by store.state.collectAsStateWithLifecycle()
+    var day by rememberSaveable { mutableStateOf<String?>(null) }
+    day?.let { device ->
+        DayScreen(state.readToken, device) { day = null }
+        return
+    }
     Column(
         Modifier
             .safeDrawingPadding()
@@ -58,7 +65,7 @@ private fun PingScreen() {
                 SmallButton("Cambiar a ver") { store.setRole(Role.VIEW) }
             }
             Role.VIEW -> {
-                ViewerScreen(store, state)
+                ViewerScreen(store, state) { day = it }
                 SmallButton("Cambiar a enviar") { store.setRole(Role.SEND) }
             }
         }

@@ -27,20 +27,20 @@ private const val REFRESH_MS = 60_000L
 
 /** The phone that looks at the reports of the others. */
 @Composable
-fun ViewerScreen(store: Store, state: PingState) {
+fun ViewerScreen(store: Store, state: PingState, onDay: (device: String) -> Unit) {
     if (state.readToken.isEmpty()) {
         ReadTokenSetup(store::setReadToken)
         return
     }
     var latest by remember { mutableStateOf<Latest?>(null) }
-    var problem by remember { mutableStateOf<Fetched?>(null) }
+    var problem by remember { mutableStateOf<Fetched<Latest>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(refresh, state.readToken) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val answer = withContext(Dispatchers.IO) { fetchLatest(state.readToken) }
-                if (answer is Fetched.Ok) latest = answer.latest
+                if (answer is Fetched.Ok) latest = answer.data
                 problem = answer.takeIf { it !is Fetched.Ok }
                 delay(REFRESH_MS)
             }
@@ -60,7 +60,7 @@ fun ViewerScreen(store: Store, state: PingState) {
     when {
         shown == null -> if (problem == null) Title("Cargando…")
         shown.latest.isEmpty() -> Title("Todavía no hay datos")
-        else -> shown.latest.forEach { DeviceCard(it, shown.now) }
+        else -> shown.latest.forEach { DeviceCard(it, shown.now) { onDay(it.device) } }
     }
     SmallButton("Actualizar") { refresh++ }
 }
@@ -75,7 +75,7 @@ private fun ReadTokenSetup(onSave: (String) -> Unit) {
 }
 
 @Composable
-private fun DeviceCard(item: DeviceLatest, now: Long) {
+private fun DeviceCard(item: DeviceLatest, now: Long, onDay: () -> Unit) {
     val context = LocalContext.current
     val report = item.report
     val position = item.position
@@ -85,6 +85,7 @@ private fun DeviceCard(item: DeviceLatest, now: Long) {
         val silent = silence > SILENT_AFTER_SECS
         Body("Último aviso: ${agoText(silence)}", warning = silent)
         batteryText(report)?.let { Body(it, warning = (report.battery ?: 100) < LOW_BATTERY) }
+        SmallButton("Ver el día", onClick = onDay)
         val lat = position?.lat
         val lon = position?.lon
         if (lat == null || lon == null) {

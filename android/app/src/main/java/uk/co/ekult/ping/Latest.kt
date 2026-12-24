@@ -31,11 +31,17 @@ data class Latest(
     val latest: List<DeviceLatest>,
 ) {
     companion object {
-        private val json = Json { ignoreUnknownKeys = true }
-
         fun parse(text: String): Latest = json.decodeFromString(serializer(), text)
     }
 }
+
+@Serializable
+private data class History(val reports: List<StoredReport>)
+
+fun parseHistory(text: String): List<StoredReport> =
+    json.decodeFromString(History.serializer(), text).reports
+
+private val json = Json { ignoreUnknownKeys = true }
 
 /** Four missed reports. */
 const val SILENT_AFTER_SECS = 20 * 60L
@@ -43,14 +49,22 @@ const val LOW_BATTERY = 20
 
 fun agoText(seconds: Long): String {
     val minutes = seconds / 60
-    val hours = minutes / 60
-    val days = hours / 24
+    val days = minutes / (24 * 60)
     return when {
         minutes < 1 -> "ahora mismo"
-        hours < 1 -> "hace $minutes min"
-        days < 1 -> if (minutes % 60 == 0L) "hace $hours h" else "hace $hours h ${minutes % 60} min"
+        days < 1 -> "hace ${durationText(seconds)}"
         days == 1L -> "hace 1 día"
         else -> "hace $days días"
+    }
+}
+
+fun durationText(seconds: Long): String {
+    val hours = seconds / 3600
+    val minutes = seconds / 60 % 60
+    return when {
+        hours == 0L -> "$minutes min"
+        minutes == 0L -> "$hours h"
+        else -> "$hours h $minutes min"
     }
 }
 

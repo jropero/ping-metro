@@ -32,14 +32,20 @@ fun upload(token: String, body: String): SendResult {
     }
 }
 
-sealed interface Fetched {
-    data class Ok(val latest: Latest) : Fetched
-    data object BadToken : Fetched
-    data object Failed : Fetched
+sealed interface Fetched<out T> {
+    data class Ok<T>(val data: T) : Fetched<T>
+    data object BadToken : Fetched<Nothing>
+    data object Failed : Fetched<Nothing>
 }
 
-fun fetchLatest(token: String): Fetched {
-    val connection = URL(READ_URL).openConnection() as HttpURLConnection
+fun fetchLatest(token: String): Fetched<Latest> = fetch(token, "", Latest::parse)
+
+/** Reports from [from] up to but not including [to], Unix seconds, oldest first. */
+fun fetchHistory(token: String, device: String, from: Long, to: Long): Fetched<List<StoredReport>> =
+    fetch(token, "?device=$device&from=$from&to=$to", ::parseHistory)
+
+private fun <T> fetch(token: String, query: String, parse: (String) -> T): Fetched<T> {
+    val connection = URL(READ_URL + query).openConnection() as HttpURLConnection
     return try {
         connection.connectTimeout = TIMEOUT_MS
         connection.readTimeout = TIMEOUT_MS
@@ -47,7 +53,7 @@ fun fetchLatest(token: String): Fetched {
         connection.useCaches = false
         connection.setRequestProperty("X-Ping-Token", token)
         when (val status = connection.responseCode) {
-            200 -> Fetched.Ok(Latest.parse(connection.inputStream.bufferedReader().use { it.readText() }))
+            200 -> Fetched.Ok(parse(connection.inputStream.bufferedReader().use { it.readText() }))
             401 -> Fetched.BadToken
             else -> {
                 Log.w(TAG, "server answered $status")
