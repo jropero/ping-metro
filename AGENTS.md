@@ -47,4 +47,6 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Status (2026-12-24)
 - Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.
 - Pending: overnight test; install and test on the Samsung; after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
+- Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
+- Not checked: whether the hosting company keeps access logs (IP, times, and the device and dates in `reports.php`'s query) or backups of the database for more than 7 days.
 - `PING_TOKEN` was shared in a chat: change it before the Samsung goes into use.
