@@ -1,5 +1,6 @@
 package uk.co.ekult.ping
 
+import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -18,6 +19,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression.get
@@ -46,12 +48,22 @@ private const val STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 private const val CLOSE_ZOOM = 15.0
 private const val BLUE = "#0050EF"
 
+@SuppressLint("ClickableViewAccessibility") // the listener only claims the gesture
 @Composable
 fun RouteMap(day: Day?, focus: Point?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val view = remember {
         MapLibre.getInstance(context)
-        MapView(context).apply { onCreate(null) }
+        // Texture mode: a surface would not fade and slide with the page.
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(true)
+        MapView(context, options).apply {
+            onCreate(null)
+            // Moving the map sideways is not a swipe to the next page.
+            setOnTouchListener { v, _ ->
+                v.parent.requestDisallowInterceptTouchEvent(true)
+                false
+            }
+        }
     }
     var ready by remember { mutableStateOf<Pair<MapLibreMap, Style>?>(null) }
 

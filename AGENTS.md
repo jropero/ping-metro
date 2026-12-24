@@ -23,7 +23,8 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
   - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`.
   - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
-  - Viewer: `ViewerScreen`, `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
+  - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
+  - Look: Windows Phone "Metro", always black. `Metro` (colours, Selawik font, tiles, tilt, app bar), `Pivot` (endless swipe between pages), `Ui` (text and buttons, also used by the sender). Reference: `docs/metro-ui.md` in the sibling project basel-transit.
 
 ## Traps
 - Timers stop while the phone sleeps: reports and alert checks run from `setExactAndAllowWhileIdle`. The battery exemption is what allows exact alarms.
@@ -31,6 +32,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - After a reboot nothing is sent until the phone is unlocked once. "Forzar detención" stops the app until it is opened.
 - The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
 - The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
+- The unlock (`USER_PRESENT`) is sent by SystemUI: its receiver must be `RECEIVER_EXPORTED`, or it never arrives.
 - Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
 - Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
 - Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.
@@ -43,6 +45,6 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - `adb logcat -s PingMetro`
 
 ## Status (2026-12-24)
-- Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts.
+- Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.
 - Pending: overnight test; install and test on the Samsung; after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
 - `PING_TOKEN` was shared in a chat: change it before the Samsung goes into use.

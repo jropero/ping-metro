@@ -2,78 +2,293 @@ package uk.co.ekult.ping
 
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role as SemanticsRole
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import java.time.LocalDate
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val REFRESH_MS = 60_000L
+private const val TICK_MS = 10_000L
+private val PAGES = listOf("ahora", "día", "avisos")
+private const val DAY_PAGE = 1
+
+/** The server's answer and when it came, to keep its clock running while there is no connection. */
+private class Received(val latest: Latest, val at: Long = SystemClock.elapsedRealtime())
+
+private data class Today(val device: String, val date: LocalDate, val day: Day)
 
 /** The phone that looks at the reports of the others. */
 @Composable
-fun ViewerScreen(store: Store, state: PingState, onDay: (device: String) -> Unit) {
+fun ViewerScreen(store: Store, state: PingState) {
     if (state.readToken.isEmpty()) {
-        ReadTokenSetup(store::setReadToken)
+        Setup(store) { ReadTokenSetup(store::setReadToken) }
         return
     }
-    var latest by remember { mutableStateOf<Latest?>(null) }
+    var received by remember { mutableStateOf<Received?>(null) }
+    var today by remember { mutableStateOf<Today?>(null) }
     var problem by remember { mutableStateOf<Fetched<Latest>?>(null) }
+    var loading by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var epochDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
+    var elapsed by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(refresh, state.readToken) {
+
+    fun pick(items: List<DeviceLatest>) =
+        items.find { it.device == chosen } ?: items.find { it.device == state.watched } ?: items.firstOrNull()
+
+    LaunchedEffect(refresh, state.readToken, chosen) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            try {
+                while (true) {
+                    loading = true
+                    val answer = withContext(Dispatchers.IO) { fetchLatest(state.readToken) }
+                    if (answer is Fetched.Ok) {
+                        received = Received(answer.data)
+                        elapsed = SystemClock.elapsedRealtime()
+                        pick(answer.data.latest)?.device?.let { device ->
+                            val date = LocalDate.now()
+                            val day = loadDay(state.readToken, device, date)
+                            if (day is Fetched.Ok) today = Today(device, date, day.data)
+                        }
+                    }
+                    problem = answer.takeIf { it !is Fetched.Ok }
+                    loading = false
+                    delay(REFRESH_MS)
+                }
+            } finally {
+                loading = false
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                val answer = withContext(Dispatchers.IO) { fetchLatest(state.readToken) }
-                if (answer is Fetched.Ok) latest = answer.data
-                problem = answer.takeIf { it !is Fetched.Ok }
-                delay(REFRESH_MS)
+                elapsed = SystemClock.elapsedRealtime()
+                delay(TICK_MS)
             }
         }
     }
 
-    when (problem) {
-        Fetched.BadToken -> {
+    if (problem == Fetched.BadToken) {
+        Setup(store) {
             Title("Clave incorrecta")
             BigButton("Cambiar la clave") { store.setReadToken("") }
-            return
         }
-        Fetched.Failed -> Body("Sin conexión con el servidor. Los datos pueden ser antiguos.", warning = true)
-        else -> Unit
+        return
     }
-    val shown = latest
+
+    val context = LocalContext.current
+    val pivot = rememberPivotState(PAGES.size)
+    var menu by remember { mutableStateOf(false) }
+    val data = received
+    val item = data?.let { pick(it.latest.latest) }
+    val now = data?.let { it.latest.now + (elapsed - it.at).coerceAtLeast(0) / 1000 } ?: 0
+    val position = item?.position?.point()
+    val todayOfItem = today?.takeIf { it.device == item?.device && it.date == LocalDate.now() }?.day
+    BackHandler(pivot.page != 0) { pivot.go(0) }
+    BackHandler(menu) { menu = false }
+
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        LoadingDots(loading)
+        data?.let { Devices(it.latest.latest, item) { device -> chosen = device } }
+        Box(Modifier.weight(1f)) {
+            Pivot(pivot, PAGES, Modifier.fillMaxSize()) { page ->
+                when {
+                    data == null -> Pane { Body(if (problem == null) "Cargando…" else "Sin conexión con el servidor.", problem != null) }
+                    item == null -> Pane { Body("Todavía no hay datos.") }
+                    page == 0 -> NowPane(
+                        item, now, state, todayOfItem,
+                        alerts = alertsOf(
+                            item, now,
+                            home = state.home.takeIf { state.watched == item.device },
+                            before = if (state.watched == item.device) store.activeAlerts else emptySet(),
+                        ),
+                        offline = problem != null,
+                        onDay = {
+                            epochDay = LocalDate.now().toEpochDay()
+                            pivot.go(DAY_PAGE)
+                        },
+                        onMap = { if (position != null) context.openMap(position, item.device) },
+                    )
+                    page == DAY_PAGE -> LocalDate.ofEpochDay(epochDay).let { date ->
+                        DayPane(
+                            state.readToken, item.device, date,
+                            known = todayOfItem.takeIf { date == LocalDate.now() },
+                            refresh = refresh,
+                            onDate = { epochDay = it.toEpochDay() },
+                        )
+                    }
+                    else -> AlertsPane(item, store, state)
+                }
+            }
+            if (menu) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menu = false } })
+            BarMenu(
+                menu, Modifier.align(Alignment.BottomCenter),
+                listOf("cambiar a enviar" to { store.setRole(Role.SEND) }),
+            )
+        }
+        AppBar(
+            listOf(
+                BarAction(R.drawable.ic_refresh, "actualizar") { refresh++ },
+                BarAction(R.drawable.ic_pin, "mapas", enabled = position != null) {
+                    if (position != null) context.openMap(position, item.device)
+                },
+            ),
+            onMore = { menu = !menu },
+        )
+    }
+}
+
+/** Which phone is shown; with more than one, tapping a name changes to it. */
+@Composable
+private fun Devices(items: List<DeviceLatest>, shown: DeviceLatest?, onPick: (String) -> Unit) {
+    Row(Modifier.padding(horizontal = GUTTER), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        items.forEach { item ->
+            val on = item.device == shown?.device
+            val tab = Modifier.tap(role = SemanticsRole.Tab) { onPick(item.device) }
+                .semantics { selected = on }.heightIn(min = 48.dp)
+            Box(if (items.size > 1) tab else Modifier.padding(top = 12.dp), Alignment.CenterStart) {
+                Text(item.device.uppercase(), color = if (on) Color.White else Metro.Muted, fontSize = 18.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pane(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(GUTTER, 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { content() }
+}
+
+@Composable
+private fun NowPane(
+    item: DeviceLatest,
+    now: Long,
+    state: PingState,
+    today: Day?,
+    alerts: Set<Alert>,
+    offline: Boolean,
+    onDay: () -> Unit,
+    onMap: () -> Unit,
+) = Pane {
+    val ago = agoText(now - item.report.at)
+    val wide = Modifier.fillMaxWidth()
     when {
-        shown == null -> if (problem == null) Title("Cargando…")
-        shown.latest.isEmpty() -> Title("Todavía no hay datos")
-        else -> shown.latest.forEach { item ->
-            DeviceCard(item, shown.now) { onDay(item.device) }
-            AlertSettings(item, store, state)
-        }
+        // Our own connection: it says nothing about the other phone.
+        offline -> Tile(
+            "último aviso", ago, wide, Metro.Steel, large = true,
+            detail = "Sin conexión con el servidor. Los datos pueden ser antiguos.",
+        )
+        Alert.SILENT in alerts -> Tile(
+            "último aviso", ago, wide, Metro.Red, large = true,
+            detail = "El móvil puede estar apagado o sin conexión.",
+        )
+        else -> Tile("último aviso", ago, wide, large = true)
     }
-    SmallButton("Actualizar") { refresh++ }
+    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val half = Modifier.weight(1f).fillMaxHeight().heightIn(min = 160.dp)
+        val low = Alert.LOW_BATTERY in alerts
+        Tile(
+            "batería", item.report.battery?.let { "$it %" } ?: "–", half,
+            if (low) Metro.Red else Metro.Cobalt, large = true,
+            detail = if (item.report.onCharger) "enchufado" else null,
+        )
+        PlaceTile(item, now, state, Alert.AWAY in alerts, half, onMap)
+    }
+    TodayTile(today, now, wide.tap(label = "Ver el día", onClick = onDay))
+}
+
+@Composable
+private fun PlaceTile(
+    item: DeviceLatest, now: Long, state: PingState, away: Boolean, modifier: Modifier, onMap: () -> Unit,
+) {
+    val position = item.position
+    if (position?.point() == null) {
+        Tile("ubicación", "sin datos", modifier, Metro.Steel)
+        return
+    }
+    val margin = position.accuracy?.let { " · ±${it.roundToInt()} m" }.orEmpty()
+    val ago = agoText(now - position.at)
+    val tapped = modifier.tap(label = "Ver en el mapa", onClick = onMap)
+    when {
+        state.home == null || state.watched != item.device -> Tile("ubicación", ago, tapped, detail = margin.removePrefix(" · "))
+        away -> Tile("el móvil está", "fuera de casa", tapped, Metro.Amber, Color.Black, detail = ago + margin)
+        else -> Tile("el móvil está", "en casa", tapped, detail = ago + margin)
+    }
+}
+
+@Composable
+private fun TodayTile(today: Day?, now: Long, modifier: Modifier) {
+    val activity = today?.activity
+    if (activity == null) {
+        Tile("uso del móvil hoy", if (today == null) "…" else "sin datos", modifier)
+        return
+    }
+    val detail = listOfNotNull(
+        activity.firstUse?.takeIf { it != activity.lastUse }?.let { "primera vez ${clock(it)}" },
+        activity.up?.let { "en pie ${clock(it)}" },
+        today.steps?.let { "$it pasos" },
+    ).joinToString(" · ")
+    Tile(
+        "última vez que usó el móvil hoy", activity.lastUse?.let { agoText(now - it) } ?: "todavía no", modifier,
+        detail = detail.ifEmpty { null },
+    ) { HourBars(activity.hours) }
 }
 
 /** Alerts about one phone at a time. */
 @Composable
-private fun AlertSettings(item: DeviceLatest, store: Store, state: PingState) {
+private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pane {
     val context = LocalContext.current
     fun begin() {
         store.watch(item.device)
@@ -87,24 +302,50 @@ private fun AlertSettings(item: DeviceLatest, store: Store, state: PingState) {
             Toast.makeText(context, "Sin permiso de notificaciones no hay avisos", Toast.LENGTH_LONG).show()
         }
     }
-    if (state.watched != item.device) {
-        SmallButton("Avisarme de este móvil") {
-            if (context.has(POST_NOTIFICATIONS)) begin() else request.launch(POST_NOTIFICATIONS)
+    val watched = state.watched == item.device
+    MetroSwitch("avisarme de este móvil", watched) { on ->
+        when {
+            !on -> {
+                store.watch(null)
+                AlertReceiver.stop(context)
+            }
+            context.has(POST_NOTIFICATIONS) -> begin()
+            else -> request.launch(POST_NOTIFICATIONS)
         }
-        return
     }
-    Body("Avisos activados: sin datos, batería baja" + if (state.home == null) "." else " y fuera de casa.")
-    val lat = item.position?.lat
-    val lon = item.position?.lon
-    if (lat != null && lon != null) {
+    if (!watched) {
+        Body("Recibirás un aviso si deja de enviar datos, si le queda poca batería o si sale de casa.")
+        state.watched?.let { Body("Ahora los avisos son de $it. Al activarlos aquí, se quitan allí.", warning = true) }
+        return@Pane
+    }
+    AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
+    AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
+    AlertRow("fuera de casa", if (state.home == null) "Falta decir dónde está su casa." else "Si el móvil sale de casa.", state.home == null)
+    item.position?.point()?.let { here ->
         SmallButton(if (state.home == null) "Su casa es la ubicación actual" else "Cambiar su casa a la actual") {
-            store.setHome(Point(lat, lon))
+            store.setHome(here)
             AlertReceiver.start(context)
         }
     }
-    SmallButton("Quitar los avisos") {
-        store.watch(null)
-        AlertReceiver.stop(context)
+}
+
+@Composable
+private fun AlertRow(name: String, text: String, warning: Boolean = false) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(name, fontSize = 28.sp, fontWeight = FontWeight.Light)
+        Text(text, color = if (warning) Metro.Amber else Metro.Muted, fontSize = 18.sp, lineHeight = 24.sp)
+    }
+}
+
+/** Before there is anything to show. */
+@Composable
+private fun Setup(store: Store, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        content()
+        SmallButton("Cambiar a enviar") { store.setRole(Role.SEND) }
     }
 }
 
@@ -117,32 +358,12 @@ private fun ReadTokenSetup(onSave: (String) -> Unit) {
     BigButton("Guardar", enabled = token.isNotEmpty()) { onSave(token) }
 }
 
-@Composable
-private fun DeviceCard(item: DeviceLatest, now: Long, onDay: () -> Unit) {
-    val context = LocalContext.current
-    val report = item.report
-    val position = item.position
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Title(item.device)
-        val silence = now - report.at
-        val silent = silence > SILENT_AFTER_SECS
-        Body("Último aviso: ${agoText(silence)}", warning = silent)
-        batteryText(report)?.let { Body(it, warning = (report.battery ?: 100) < LOW_BATTERY) }
-        SmallButton("Ver el día", onClick = onDay)
-        val lat = position?.lat
-        val lon = position?.lon
-        if (lat == null || lon == null) {
-            Body("Sin ubicación")
-            return@Column
-        }
-        val margin = position.accuracy?.let { " (±${it.roundToInt()} m)" }.orEmpty()
-        Body("Ubicación: ${agoText(now - position.at)}$margin", warning = position.at != report.at)
-        BigButton("Ver en el mapa") {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, mapUri(lat, lon, item.device).toUri()))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, "No hay ninguna app de mapas", Toast.LENGTH_LONG).show()
-            }
-        }
+private fun StoredReport.point(): Point? = if (lat != null && lon != null) Point(lat, lon) else null
+
+private fun Context.openMap(at: Point, label: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, mapUri(at.lat, at.lon, label).toUri()))
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, "No hay ninguna app de mapas", Toast.LENGTH_LONG).show()
     }
 }

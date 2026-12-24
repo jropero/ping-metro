@@ -34,10 +34,11 @@ class LatestTest {
     }
 
     @Test
-    fun `battery and map link`() {
-        assertEquals("Batería: 68 %", batteryText(StoredReport(at = 1, battery = 68, charging = false)))
-        assertEquals("Batería: 68 %, cargando", batteryText(StoredReport(at = 1, battery = 68, charging = true)))
-        assertNull(batteryText(StoredReport(at = 1)))
+    fun `charger and map link`() {
+        // Full, so no longer charging, but still on the charger.
+        assertEquals(true, StoredReport(at = 1, charging = false, plugged = true).onCharger)
+        assertEquals(true, StoredReport(at = 1, charging = true).onCharger)
+        assertEquals(false, StoredReport(at = 1).onCharger)
         assertEquals("geo:40.4,-3.7?q=40.4,-3.7(a13)", mapUri(40.4, -3.7, "a13"))
     }
 }

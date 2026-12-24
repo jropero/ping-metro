@@ -1,7 +1,9 @@
 package uk.co.ekult.ping
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -11,15 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -28,9 +25,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is always black, also when the phone uses the light theme.
+        val bar = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bar, bar)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MetroTheme {
                 Surface(Modifier.fillMaxSize()) { PingScreen() }
             }
         }
@@ -42,9 +41,8 @@ private fun PingScreen() {
     val context = LocalContext.current
     val store = remember { Store.get(context) }
     val state by store.state.collectAsStateWithLifecycle()
-    var day by rememberSaveable { mutableStateOf<String?>(null) }
-    day?.let { device ->
-        DayScreen(state.readToken, device) { day = null }
+    if (state.role == Role.VIEW) {
+        ViewerScreen(store, state)
         return
     }
     Column(
@@ -64,10 +62,7 @@ private fun PingScreen() {
                 SenderScreen(store, state)
                 SmallButton("Cambiar a ver") { store.setRole(Role.VIEW) }
             }
-            Role.VIEW -> {
-                ViewerScreen(store, state) { day = it }
-                SmallButton("Cambiar a enviar") { store.setRole(Role.SEND) }
-            }
+            Role.VIEW -> Unit
         }
     }
 }

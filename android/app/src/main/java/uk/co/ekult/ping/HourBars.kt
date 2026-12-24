@@ -7,22 +7,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** One bar per hour: how much of it the phone was used or moved. No baseline = no reports. */
+/**
+ * One bar per hour: how much of it the phone was used or moved. No baseline = no reports.
+ * White, to stand on a coloured tile.
+ */
 @Composable
 fun HourBars(hours: List<Hour>) {
-    val bar = MaterialTheme.colorScheme.primary
-    val base = MaterialTheme.colorScheme.outline
     val active = hours.indices.filter { hours[it].active > 0 }
     val spoken = if (active.isEmpty()) "Sin actividad" else "Actividad a las ${active.joinToString()} horas"
     Column(Modifier.padding(top = 12.dp).semantics { contentDescription = spoken }) {
@@ -34,16 +35,16 @@ fun HourBars(hours: List<Hour>) {
             hours.forEachIndexed { i, hour ->
                 val left = i * slot + (slot - width) / 2
                 if (hour.reports == 0) return@forEachIndexed
-                drawRect(base, Offset(left, room), Size(width, line))
+                drawRect(Color.White.copy(alpha = 0.5f), Offset(left, room), Size(width, line))
                 if (hour.active > 0) {
                     // At least a visible stub: one short use in an hour is a sign of life.
                     val height = room * (hour.active.toFloat() / hour.reports).coerceIn(0.15f, 1f)
-                    drawRect(bar, Offset(left, room - height), Size(width, height))
+                    drawRect(Color.White, Offset(left, room - height), Size(width, height))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("0", "6", "12", "18", "24").forEach { Text(it, fontSize = 14.sp) }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            listOf("0", "6", "12", "18", "24").forEach { Text(it, color = Color.White, fontSize = 16.sp) }
         }
     }
 }

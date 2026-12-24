@@ -73,9 +73,8 @@ fun durationText(seconds: Long): String {
     }
 }
 
-fun batteryText(report: StoredReport): String? = report.battery?.let {
-    "Batería: $it %" + if (report.charging == true) ", cargando" else ""
-}
+/** [StoredReport.charging] turns false on the charger once full; it only helps when plugged is unknown. */
+val StoredReport.onCharger: Boolean get() = plugged ?: charging ?: false
 
 /** Opens the maps app with a pin on the position. */
 fun mapUri(lat: Double, lon: Double, label: String) = "geo:$lat,$lon?q=$lat,$lon($label)"
