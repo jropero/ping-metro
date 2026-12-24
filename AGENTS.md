@@ -1,0 +1,48 @@
+# AGENTS.md
+
+ping-metro lets a family member see that an older person is fine. Her phone (Samsung A13) reports position, battery and signs of activity every 5 minutes to a PHP endpoint; the viewer's phone (moto g55) reads them back and gets alerts. She knows about it and agrees.
+
+API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVICE_INFO.md) (Samsung), [DEVICE_INFO_MOTO_G55.md](DEVICE_INFO_MOTO_G55.md).
+
+## Rules (decided by the user)
+- **Nothing is kept longer than 7 days**, on the server or on the phones, not even summaries without positions.
+- **Never record which apps she uses** or what she does in them: only unlocks, seconds in use, charger, movement and steps.
+- The sender always shows its notification. No hidden mode.
+- Two tokens: `PING_TOKEN` can only send, `PING_READ_TOKEN` can only read. The Samsung never gets the reading one.
+- No beacons or other hardware, so no room detection.
+- Never log or print positions or tokens (logcat, CI output, error messages). `device-dumps/` must stay free of serials and SIM numbers.
+- The app's UI is in Spanish, with large text.
+
+## Her habits (they shape the logic)
+- The phone is in the bedroom at night and charges in the **living room**. She uses it daily but rarely carries it at home.
+- So use in the morning only means awake. "Up" is steps or being plugged in, after 5:00.
+- A quiet phone means "not used", never "she is in bed": word every message that way.
+
+## Layout
+- `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read). A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
+- `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
+  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`.
+  - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
+  - Viewer: `ViewerScreen`, `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
+
+## Traps
+- Timers stop while the phone sleeps: reports and alert checks run from `setExactAndAllowWhileIdle`. The battery exemption is what allows exact alarms.
+- Restarting the location service from the background needs "Permitir siempre".
+- After a reboot nothing is sent until the phone is unlocked once. "Forzar detención" stops the app until it is opened.
+- The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
+- The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
+- Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
+- Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
+- Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.
+- The server's SSH port sometimes doesn't answer: rerun the deploy before looking for a bug.
+- GitHub rejects the user's private email: commits here use the noreply address in the local git config.
+
+## Commands
+- `bash server/tests/smoke.sh`
+- `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`, then `adb install -r app/build/outputs/apk/debug/app-debug.apk` (sending resumes by itself).
+- `adb logcat -s PingMetro`
+
+## Status (2026-12-24)
+- Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts.
+- Pending: overnight test; install and test on the Samsung; after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
+- `PING_TOKEN` was shared in a chat: change it before the Samsung goes into use.
