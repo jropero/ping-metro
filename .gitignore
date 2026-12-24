@@ -1,0 +1,21 @@
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+captures/
+/local.properties
+*.apk
+*.aab
+
+# Signing keys and secrets: never commit
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.idea/
+*.iml
+.DS_Store

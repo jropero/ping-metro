@@ -1,0 +1,48 @@
+Sensor List:
+0x00000001) LIS2DLC12 Accelerometer   | STM             | ver: 15932 | type: android.sensor.accelerometer(1) | perm: n/a | flags: 0x00000000
+	continuous | minRate=6.25Hz | maxRate=200.00Hz | no batching | non-wakeUp | 
+0x00000002) AK09918C Magnetometer     | Asahi Kasei Microdevices | ver: 2 | type: android.sensor.magnetic_field(2) | perm: n/a | flags: 0x00000000
+	continuous | minRate=6.25Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x0000000e) AK09918C Magnetometer Uncalibrated | Asahi Kasei Microdevices | ver: 2 | type: android.sensor.magnetic_field_uncalibrated(14) | perm: n/a | flags: 0x00000000
+	continuous | minRate=6.25Hz | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x00000011) Significant Motion        | Samsung Inc.    | ver: 2 | type: android.sensor.significant_motion(17) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x00000012) Step Detector             | Samsung Inc.    | ver: 1 | type: android.sensor.step_detector(18) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000006
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x00000013) Step Counter              | Samsung Inc.    | ver: 1 | type: android.sensor.step_counter(19) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x00000016) Tilt Detector             | Samsung Inc.    | ver: 1 | type: android.sensor.tilt_detector(22) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x00000019) Pick Up Gesture           | Samsung Inc.    | ver: 1 | type: android.sensor.pick_up_gesture(25) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x0000001b) Device Orientataion       | Samsung Inc.    | ver: 16 | type: android.sensor.device_orientation(27) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x00000020) Scontext                  | Samsung Inc.    | ver: 2 | type: com.samsung.sensor.sensorhubs(65586) | perm: com.samsung.permission.SSENSOR | flags: 0x00000006
+	special-trigger | minRate=50.00Hz | minDelay=0us | no batching | non-wakeUp | 
+0x00000024) Wake Up Motion            | Samsung Inc.    | ver: 2 | type: com.samsung.sensor.wake_up_motion(65590) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x00000029) Pro Tos Motion            | Samsung Inc.    | ver: 1 | type: com.samsung.sensor.protos_motion(65613) | perm: com.samsung.permission.SSENSOR | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x00000034) Device Orientataion Wake Up | Samsung Inc.    | ver: 16 | type: android.sensor.device_orientation(27) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x00000036) SBM                       | Samsung Inc.    | ver: 1 | type: com.samsung.sensor.sar_backoff_motion(65643) | perm: com.samsung.permission.SSENSOR | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x01000000) Hover Proximity           | Samsung Inc.    | ver: 5 | type: com.samsung.sensor.hover_proximity(65599) | perm: com.samsung.permission.SSENSOR | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x0200000b) ISG6320 Grip sensor       | IMAGIS          | ver: 1025 | type: com.samsung.sensor.grip(65560) | perm: n/a | flags: 0x00000003
+	on-change | minRate=5.00Hz | minDelay=0us | no batching | wakeUp | 
+0x02000016) Grip Notifier Sensor      | Virtual         | ver: 1 | type: com.samsung.sensor.grip_reset_notifer(65645) | perm: com.samsung.permission.SSENSOR | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x5f6c7073) LP Scan State(Protos Lite) | Samsung         | ver: 1 | type:                     (65621) | perm: com.samsung.permission.SSENSOR | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x5f6d7273) Motion Sensor             | Samsung Electronics | ver: 1 | type:                     (65559) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | no batching | non-wakeUp | 
+0x5f70746c) Ear Hover Proximity Lite Sensor (ProToS Lite) | Samsung Electronics. | ver: 1 | type: android.sensor.proximity(8) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | no batching | wakeUp | 
+0x73616263) Camera Light Sensor       | Samsung         | ver: 1 | type:                     (65604) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | maxRate=5.00Hz | no batching | non-wakeUp | 
+0x7367656f) Samsung GeoMagnetic Rotation Vector Sensor | Samsung Electronics | ver: 1 | type: android.sensor.geomagnetic_rotation_vector(20) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=100.00Hz | no batching | non-wakeUp | 
+0x73797072) Samsung Orientation Sensor | Samsung Electronics | ver: 1 | type: android.sensor.orientation(3) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=100.00Hz | no batching | non-wakeUp | 
+Fusion States:
