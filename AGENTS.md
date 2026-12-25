@@ -33,6 +33,8 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
 - The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
 - The unlock (`USER_PRESENT`) is sent by SystemUI: its receiver must be `RECEIVER_EXPORTED`, or it never arrives.
+- Phone makers' battery managers stop the app even with Android's battery exemption: on the moto, `com.motorola.batterycare` warned about Ping and it was killed ("Foreground kill", 2026-12-25 08:07). The next alarm or opening the app brings it back.
+- The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
 - Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
 - Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
 - Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.
@@ -42,7 +44,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Commands
 - `bash server/tests/smoke.sh`
 - `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`, then `adb install -r app/build/outputs/apk/debug/app-debug.apk` (sending resumes by itself).
-- `adb logcat -s PingMetro`
+- `adb shell run-as uk.co.ekult.ping cat files/log.txt`: the app's own log (`Diary`, 7 days): starts and how it last ended, network, reports, alert checks. Never put positions, tokens or her use of the phone in it. `adb logcat -s PingMetro` shows the same but only goes back an hour or two.
 
 ## Status (2026-12-24)
 - Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.

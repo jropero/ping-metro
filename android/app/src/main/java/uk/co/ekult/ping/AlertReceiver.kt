@@ -10,7 +10,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.SystemClock
-import android.util.Log
 import kotlin.concurrent.thread
 
 private const val CHECK_MS = 15 * 60_000L
@@ -27,7 +26,7 @@ class AlertReceiver : BroadcastReceiver() {
             try {
                 check(context, store)
             } catch (e: RuntimeException) {
-                Log.e(TAG, "alert check failed", e)
+                Diary.note("alert check failed", e)
             } finally {
                 pending.finish()
             }
@@ -53,7 +52,7 @@ class AlertReceiver : BroadcastReceiver() {
         // Turned off, or another phone chosen, while the server was answering.
         if (store.state.value.watched != watched) return
         store.checked(alerts, reached = latest != null)
-        Log.i(TAG, "alert check: reached=${latest != null} alerts=$alerts")
+        Diary.note("alert check: reached=${latest != null} alerts=$alerts")
 
         val manager = context.getSystemService(NotificationManager::class.java)
         (before - alerts).forEach { manager.cancel(it.notificationId) }

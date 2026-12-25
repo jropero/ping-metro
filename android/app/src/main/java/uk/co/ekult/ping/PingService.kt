@@ -13,10 +13,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import android.os.PowerManager
 import android.os.SystemClock
-import android.util.Log
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -60,6 +62,32 @@ class PingService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:report")
             .apply { setReferenceCounted(false) }
         activity = ActivityMonitor(this).also { it.start() }
+        getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(connection)
+    }
+
+    /** Sends what waited as soon as a network really reaches the internet, not 5 minutes later. */
+    private val connection = object : ConnectivityManager.NetworkCallback() {
+        private var usable: Network? = null
+
+        // Called for every change of signal or speed: only the first time per network counts.
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                if (usable == network) {
+                    usable = null
+                    Diary.note("network: no internet")
+                }
+            } else if (usable != network) {
+                usable = network
+                val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                Diary.note("network: ${if (wifi) "wifi" else "mobile or other"} works")
+                if (store.state.value.enabled && store.queue.size > 0) work("connection back") { sendQueued() }
+            }
+        }
+
+        override fun onLost(network: Network) {
+            Diary.note("network: lost")
+            if (usable == network) usable = null
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -72,30 +100,35 @@ class PingService : Service() {
             startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
         } catch (e: RuntimeException) {
             // Location permission revoked, or a background start the system refused.
-            Log.e(TAG, "could not run in the foreground", e)
+            Diary.note("could not run in the foreground", e)
             store.failed("Android no deja funcionar a la app. Revisa los permisos.")
             stopSelf()
             return START_NOT_STICKY
         }
-        // A start during a report (button and alarm together) adds nothing.
-        if (reporting.tryLock()) {
-            wakeLock.acquire(WAKE_LOCK_MS)
-            scope.launch {
-                try {
-                    report()
-                } catch (e: Exception) {
-                    Log.e(TAG, "report failed", e)
-                    store.failed("Error interno: ${e.javaClass.simpleName}")
-                } finally {
-                    reporting.unlock()
-                    wakeLock.release()
-                }
-            }
-        }
+        work("report") { report() }
         return START_STICKY
     }
 
+    /** One at a time: a report already running (button and alarm together) also sends the queue. */
+    private fun work(name: String, block: suspend () -> Unit) {
+        if (!reporting.tryLock()) return
+        wakeLock.acquire(WAKE_LOCK_MS)
+        scope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                Diary.note("$name failed", e)
+                store.failed("Error interno: ${e.javaClass.simpleName}")
+            } finally {
+                reporting.unlock()
+                wakeLock.release()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        Diary.note("service stopped")
+        getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(connection)
         activity.stop()
         scope.cancel()
         wakeLock.release()
@@ -125,11 +158,18 @@ class PingService : Service() {
                 screenSecs = seen.use.seconds,
             ),
         )
-        val result = store.queue.drain { body -> upload(config.token, body) }
         // Never log the position itself.
-        Log.i(TAG, "report: position=${location != null} result=$result pending=${store.queue.size}")
+        val power = getSystemService(PowerManager::class.java)
+        Diary.note("report: position=${location != null} battery=${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} sleeping=${power.isDeviceIdleMode}")
+        sendQueued(hadPosition = location != null)
+    }
+
+    private fun sendQueued(hadPosition: Boolean = store.state.value.lastHadPosition) {
+        val waiting = store.queue.size
+        val result = store.queue.drain { body -> upload(store.state.value.token, body) }
+        Diary.note("send: result=$result waiting=$waiting pending=${store.queue.size}")
         when (result) {
-            SendResult.STORED -> store.sent(hadPosition = location != null)
+            SendResult.STORED -> store.sent(hadPosition)
             SendResult.REJECTED -> store.failed("El servidor ha rechazado los datos.")
             SendResult.BAD_TOKEN -> store.failed("La clave no es correcta.")
             SendResult.UNREACHABLE, null -> store.failed("Sin conexión con el servidor. Se reintentará.")

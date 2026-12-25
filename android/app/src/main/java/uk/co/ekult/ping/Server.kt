@@ -1,6 +1,5 @@
 package uk.co.ekult.ping
 
-import android.util.Log
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
@@ -22,10 +21,10 @@ fun upload(token: String, body: String): SendResult {
         connection.setRequestProperty("X-Ping-Token", token)
         connection.outputStream.use { it.write(body.toByteArray()) }
         val status = connection.responseCode
-        if (status != 200) Log.w(TAG, "server answered $status")
+        if (status != 200) Diary.note("server answered $status")
         sendResultOf(status)
     } catch (e: IOException) {
-        Log.w(TAG, "could not send: ${e.javaClass.simpleName}")
+        Diary.note("could not send: ${e.javaClass.simpleName}")
         SendResult.UNREACHABLE
     } finally {
         connection.disconnect()
@@ -56,16 +55,16 @@ private fun <T> fetch(token: String, query: String, parse: (String) -> T): Fetch
             200 -> Fetched.Ok(parse(connection.inputStream.bufferedReader().use { it.readText() }))
             401 -> Fetched.BadToken
             else -> {
-                Log.w(TAG, "server answered $status")
+                Diary.note("server answered $status")
                 Fetched.Failed
             }
         }
     } catch (e: IOException) {
-        Log.w(TAG, "could not read: ${e.javaClass.simpleName}")
+        Diary.note("could not read: ${e.javaClass.simpleName}")
         Fetched.Failed
     } catch (e: SerializationException) {
         // The message would quote the answer, with positions in it.
-        Log.w(TAG, "unexpected answer from the server")
+        Diary.note("unexpected answer from the server")
         Fetched.Failed
     } finally {
         connection.disconnect()

@@ -3,7 +3,6 @@ package uk.co.ekult.ping
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
 
 /** Alarms are lost on a reboot, and an app update stops the service. */
 class RestartReceiver : BroadcastReceiver() {
@@ -17,7 +16,7 @@ class RestartReceiver : BroadcastReceiver() {
         try {
             PingService.start(context)
         } catch (e: IllegalStateException) {
-            Log.e(TAG, "could not restart after ${intent.action}", e)
+            Diary.note("could not restart after ${intent.action}", e)
         }
     }
 }
