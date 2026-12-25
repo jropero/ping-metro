@@ -30,6 +30,9 @@ class ActivityMonitor(private val context: Context) {
     @Volatile
     private var moved = false
 
+    /** Walking or driving away sets off this sensor; tilt alone could miss a smooth ride. */
+    val noticesMovement = sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) != null
+
     private val stepListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             steps = event.values[0].toLong()

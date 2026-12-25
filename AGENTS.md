@@ -21,7 +21,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Layout
 - `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read). A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
-  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`.
+  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`.
   - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
   - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
   - Look: Windows Phone "Metro", always black. `Metro` (colours, Selawik font, tiles, tilt, app bar), `Pivot` (endless swipe between pages), `Ui` (text and buttons, also used by the sender). Reference: `docs/metro-ui.md` in the sibling project basel-transit.
@@ -33,8 +33,9 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
 - The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
 - The unlock (`USER_PRESENT`) is sent by SystemUI: its receiver must be `RECEIVER_EXPORTED`, or it never arrives.
+- GPS only runs when the phone moved or walked, once more after it stops, and hourly (`FixPolicy`). In between, reports **repeat the last position** as current: `position=same` in the log.
 - Phone makers' battery managers stop the app even with Android's battery exemption: on the moto, `com.motorola.batterycare` warned about Ping and it was killed ("Foreground kill", 2026-12-25 08:07). The next alarm or opening the app brings it back.
-- The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
+- The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. With the screen off its background scan does not find the home network (also seen by turning Wi-Fi off and on). Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
 - Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
 - Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
 - Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.

@@ -53,6 +53,12 @@ class PingService : Service() {
 
     private lateinit var activity: ActivityMonitor
 
+    /** Only used by report(), one at a time. */
+    private val fixes = FixPolicy()
+    private var lastSteps: Long? = null
+
+    private fun uptime() = SystemClock.elapsedRealtime() / 1000
+
     override fun onBind(intent: Intent?) = null
 
     override fun onCreate() {
@@ -136,18 +142,30 @@ class PingService : Service() {
     }
 
     private suspend fun report() {
-        val location = currentLocation()
+        // Before looking for the position: moving during the search belongs to the next report.
+        val seen = activity.take()
+        val walked = seen.steps != lastSteps
+        lastSteps = seen.steps
+        // Without the motion sensor, "not moved" means nothing.
+        val look = fixes.shouldLook(seen.moved || walked || !activity.noticesMovement, uptime())
+        if (look) {
+            val found = currentLocation()
+            fixes.looked(
+                found?.let { Fix(Point(it.latitude, it.longitude), it.takeIf(Location::hasAccuracy)?.accuracy) },
+                uptime(),
+            )
+        }
+        val fix = fixes.fix
         val battery = getSystemService(BatteryManager::class.java)
         val config = store.state.value
-        val seen = activity.take()
         store.queue.add(
             Report(
                 device = config.device,
                 id = UUID.randomUUID().toString(),
                 at = System.currentTimeMillis() / 1000,
-                lat = location?.latitude,
-                lon = location?.longitude,
-                accuracy = location?.takeIf { it.hasAccuracy() }?.accuracy,
+                lat = fix?.point?.lat,
+                lon = fix?.point?.lon,
+                accuracy = fix?.accuracy,
                 battery = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                     .takeIf { it in 0..100 },
                 charging = battery.isCharging,
@@ -160,8 +178,8 @@ class PingService : Service() {
         )
         // Never log the position itself.
         val power = getSystemService(PowerManager::class.java)
-        Diary.note("report: position=${location != null} battery=${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} sleeping=${power.isDeviceIdleMode}")
-        sendQueued(hadPosition = location != null)
+        Diary.note("report: position=${if (fix == null) "none" else if (look) "new" else "same"} battery=${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} sleeping=${power.isDeviceIdleMode}")
+        sendQueued(hadPosition = fix != null)
     }
 
     private fun sendQueued(hadPosition: Boolean = store.state.value.lastHadPosition) {

@@ -13,7 +13,7 @@ phone: [DEVICE_INFO_MOTO_G55.md](DEVICE_INFO_MOTO_G55.md). The app is in `androi
 | `device` | yes | 1-32 of `a-z 0-9 -` |
 | `id` | yes | unique per report, 8-64 of `A-Z a-z 0-9 -` (a UUID); reuse it when retrying |
 | `at` | yes | when it was measured, Unix time in seconds |
-| `lat`, `lon` | no | degrees, both or neither |
+| `lat`, `lon` | no | degrees, both or neither; repeated while the phone lies still |
 | `accuracy` | no | metres |
 | `battery` | no | 0-100 |
 | `charging` | no | `true` / `false` |
