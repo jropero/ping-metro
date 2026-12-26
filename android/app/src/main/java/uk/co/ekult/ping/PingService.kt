@@ -72,6 +72,11 @@ class PingService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:report")
             .apply { setReferenceCounted(false) }
         activity = ActivityMonitor(this).also { it.start() }
+        // Until 0.5 the alarm started the service itself. It survives the update, and that start would
+        // show a notification she had swiped away.
+        getSystemService(AlarmManager::class.java).cancel(
+            PendingIntent.getForegroundService(this, 0, Intent(this, PingService::class.java), PendingIntent.FLAG_IMMUTABLE),
+        )
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(connection)
     }
 
