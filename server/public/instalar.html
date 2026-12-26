@@ -40,16 +40,20 @@
 </main>
 <script>
   // The code is after the #, which browsers never send to a server.
-  const link = new URLSearchParams(location.hash.slice(1))
-  const connect = document.getElementById('connect')
-  if (/^[0-9a-f]{32}$/.test(link.get('c') || '')) {
+  function show() {
+    const link = new URLSearchParams(location.hash.slice(1))
+    const whole = /^[0-9a-f]{32}$/.test(link.get('c') || '')
+    const connect = document.getElementById('connect')
+    connect.hidden = !whole
+    document.getElementById('incomplete').hidden = whole
+    document.getElementById('missing').hidden = !whole || location.search !== '?falta'
+    if (!whole) return
     const back = location.origin + location.pathname + '?falta' + location.hash
     connect.href = 'intent://conectar?' + link.toString().replace(/\+/g, '%20') +
       '#Intent;scheme=ping-metro;package=uk.co.ekult.ping;S.browser_fallback_url=' + encodeURIComponent(back) + ';end'
-    document.getElementById('missing').hidden = location.search !== '?falta'
-  } else {
-    connect.hidden = true
-    document.getElementById('incomplete').hidden = false
   }
+  show()
+  // A newer link opened in the same tab changes only the part after the #, without loading the page again.
+  addEventListener('hashchange', show)
 </script>
 </html>
