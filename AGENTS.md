@@ -7,7 +7,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Rules (decided by the user)
 - **Nothing is kept longer than 7 days**, on the server or on the phones, not even summaries without positions.
 - **Never record which apps she uses** or what she does in them: only unlocks, seconds in use, charger, movement and steps.
-- The sender always shows its notification. No hidden mode: while notifications are off (the app or its channel) it records and sends nothing, and resumes by itself when they are back.
+- The permanent notification annoyed her (2026-12-26): she can remove it herself, by swiping it (gone until the service restarts) or for good with its channel switch, which the app offers. The app never hides it by itself, and stays visible as an app, with «Parar». With all of its notifications off it still records and sends nothing, because it could not ask for help. Otherwise it only notifies when she has to do something (`HelpNotice`).
 - One sending key per phone, only for its own device name, plus `PING_READ_TOKEN`, which can only read. The Samsung never gets the reading one. The shared `PING_TOKEN` goes away once both phones have their own.
 - The repo is public: no keys, links, or names of people in it or in the APK.
 - No beacons or other hardware, so no room detection.
@@ -25,7 +25,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
   - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`, `Quiet` (nobody touches the phone: "not used today", "idle"; limits set in the app).
   - Both roles: `Notices` (channels, whether notifications can be seen).
   - Set up by link: `InviteScreen` (consent, then the key), `SenderScreen` (permissions; starts by itself).
-  - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
+  - Sender: `PingService` (reports), `ReportReceiver` (alarm every 5 min; starts the service only if it is not running, as every start posts the notification again), `HelpNotice` (asks her to fix permissions, location or battery limits), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
   - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
   - Look: Windows Phone "Metro", always black. `Metro` (colours, Selawik font, tiles, tilt, app bar), `Pivot` (endless swipe between pages), `Ui` (text and buttons, also used by the sender). Reference: `docs/metro-ui.md` in the sibling project basel-transit.
 

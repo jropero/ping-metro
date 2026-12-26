@@ -114,6 +114,14 @@ class Store private constructor(context: Context) {
         putInt("useIdleHours", limits.idleHours)
     }
 
+    /** The problem she was last told about, and when. */
+    var lastHelp: Pair<String, Long>?
+        get() = prefs.getString("help", null)?.let { it to prefs.getLong("helpAt", 0) }
+        set(help) = prefs.edit {
+            if (help == null) remove("help") else putString("help", help.first)
+            putLong("helpAt", help?.second ?: 0)
+        }
+
     /** The last second of the log the server has. */
     var logSentUpTo: Long
         get() = prefs.getLong("logSentUpTo", 0)

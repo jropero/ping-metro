@@ -209,7 +209,7 @@ private fun NotificationsOff(state: PingState) {
     var sender by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
         alerts = context.canNotify(ALERT_CHANNEL)
-        sender = context.canNotify(SENDER_CHANNEL)
+        sender = context.canNotify()
         onPauseOrDispose { }
     }
     val lost = listOfNotNull(

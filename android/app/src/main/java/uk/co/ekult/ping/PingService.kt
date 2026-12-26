@@ -43,9 +43,9 @@ private const val WAKE_LOCK_MS = 3 * 60_000L
 private const val NOTIFICATION_ID = 1
 
 /**
- * Every start is one report. An alarm starts the service again every 5 minutes: a timer inside the
- * service would stop while the phone sleeps, and the alarm also brings the service back if the
- * system killed it.
+ * An alarm asks for a report every 5 minutes (see [ReportReceiver]): a timer inside the service would
+ * stop while the phone sleeps, and the alarm also brings the service back if the system killed it.
+ * Only a real start shows the notification: once swiped away, it stays away while the service lives.
  */
 class PingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -90,7 +90,7 @@ class PingService : Service() {
                 usable = network
                 val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                 Diary.note("network: ${if (wifi) "wifi" else "mobile or other"} works")
-                if (store.state.value.enabled && store.queue.size > 0 && canNotify(SENDER_CHANNEL)) work("connection back") {
+                if (store.state.value.enabled && store.queue.size > 0 && canNotify()) work("connection back") {
                     if (sendQueued() == SendResult.STORED) sendLog()
                 }
             }
@@ -113,20 +113,27 @@ class PingService : Service() {
         } catch (e: RuntimeException) {
             // Location permission revoked, or a background start the system refused.
             Diary.note("could not run in the foreground", e)
+            if (canNotify()) updateHelp(store)
             store.failed("Android no deja funcionar a la app. Revisa los permisos.")
             stopSelf()
             return START_NOT_STICKY
         }
-        // Never hidden: without its notification nothing is recorded or sent. The next alarm looks again.
-        // After startForeground, which Android demands of every start.
-        if (!canNotify(SENDER_CHANNEL)) {
+        running = this
+        return if (reportIfAllowed()) START_STICKY else START_NOT_STICKY
+    }
+
+    /** She may remove the permanent notification alone, but not all of them: Ping could not ask for help. */
+    private fun reportIfAllowed(): Boolean {
+        if (!canNotify()) {
             Diary.note("notifications off: not sending")
             store.failed("Las notificaciones están desactivadas: no se envía nada.")
+            running = null
             stopSelf()
-            return START_NOT_STICKY
+            return false
         }
+        updateHelp(store)
         work("report") { report() }
-        return START_STICKY
+        return true
     }
 
     /** One at a time: a report already running (button and alarm together) also sends the queue. */
@@ -148,6 +155,7 @@ class PingService : Service() {
 
     override fun onDestroy() {
         Diary.note("service stopped")
+        running = null
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(connection)
         activity.stop()
         scope.cancel()
@@ -266,16 +274,26 @@ class PingService : Service() {
         )
         return Notification.Builder(this, SENDER_CHANNEL)
             .setSmallIcon(R.drawable.ic_pin)
-            .setContentTitle("Compartiendo tu ubicación")
-            .setContentText("Se envía cada 5 minutos")
+            .setContentTitle("Ping está activo")
+            .setContentText("Tu familia puede ver que estás bien")
             .setContentIntent(open)
             .setOngoing(true)
             .build()
     }
 
     companion object {
+        /** In the foreground now. */
+        @Volatile
+        private var running: PingService? = null
+
         /** Sends a report now and keeps going every 5 minutes. */
         fun start(context: Context) {
+            val service = running
+            if (service != null && service.store.state.value.enabled) {
+                scheduleNext(context)
+                service.reportIfAllowed()
+                return
+            }
             context.startForegroundService(Intent(context, PingService::class.java))
         }
 
@@ -284,8 +302,8 @@ class PingService : Service() {
             context.stopService(Intent(context, PingService::class.java))
         }
 
-        private fun alarm(context: Context) = PendingIntent.getForegroundService(
-            context, 0, Intent(context, PingService::class.java), PendingIntent.FLAG_IMMUTABLE,
+        private fun alarm(context: Context) = PendingIntent.getBroadcast(
+            context, 0, Intent(context, ReportReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
 
         @SuppressLint("MissingPermission") // exact alarms: allowed by the battery exemption

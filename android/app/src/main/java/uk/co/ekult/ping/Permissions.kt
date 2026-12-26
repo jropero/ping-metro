@@ -36,7 +36,7 @@ data class Access(val basic: Boolean, val background: Boolean, val battery: Bool
 fun Context.pendingStep(): SetupStep? = when {
     !has(ACCESS_FINE_LOCATION) -> SetupStep.LOCATION
     !has(ACTIVITY_RECOGNITION) -> SetupStep.ACTIVITY
-    !canNotify(SENDER_CHANNEL) -> SetupStep.NOTIFICATIONS
+    !canNotify() -> SetupStep.NOTIFICATIONS
     !has(ACCESS_BACKGROUND_LOCATION) -> SetupStep.BACKGROUND
     !readAccess().battery -> SetupStep.BATTERY
     else -> null

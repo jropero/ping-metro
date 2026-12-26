@@ -30,11 +30,11 @@ import kotlinx.coroutines.withContext
 fun SenderScreen(store: Store, state: PingState) {
     val context = LocalContext.current
     var access by remember { mutableStateOf(context.readAccess()) }
-    var visible by remember { mutableStateOf(context.canNotify(SENDER_CHANNEL)) }
+    var visible by remember { mutableStateOf(context.canNotify()) }
     LifecycleResumeEffect(Unit) {
         access = context.readAccess()
         val before = visible
-        visible = context.canNotify(SENDER_CHANNEL)
+        visible = context.canNotify()
         if (visible && !before && store.state.value.enabled) PingService.start(context)
         onPauseOrDispose { }
     }
@@ -161,5 +161,18 @@ private fun Running(state: PingState, onSendNow: () -> Unit, onStop: () -> Unit)
     if (state.pending > 0) Body("Pendientes de enviar: ${state.pending}")
     Body("Móvil: ${state.device}")
     BigButton("Enviar ahora", onClick = onSendNow)
+    val context = LocalContext.current
+    var notice by remember { mutableStateOf(context.canNotify(SENDER_CHANNEL)) }
+    LifecycleResumeEffect(Unit) {
+        notice = context.canNotify(SENDER_CHANNEL)
+        onPauseOrDispose { }
+    }
+    if (notice) {
+        SmallButton("Quitar la notificación") { context.openChannelSettings(SENDER_CHANNEL) }
+        Body("En la pantalla siguiente apaga «Ubicación compartida». Ping seguirá funcionando.")
+    } else {
+        Body("La notificación está quitada. Ping solo te avisará si tienes que hacer algo.")
+        SmallButton("Volver a mostrarla") { context.openChannelSettings(SENDER_CHANNEL) }
+    }
     SmallButton("Parar", onClick = onStop)
 }

@@ -50,6 +50,10 @@
             android:foregroundServiceType="location" />
 
         <receiver
+            android:name=".ReportReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".AlertReceiver"
             android:exported="false" />
 
