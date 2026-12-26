@@ -43,6 +43,13 @@ token gets a `401`, so the sender's phone cannot read positions).
 - `?device=a13&from=…&to=…` (Unix seconds, `to` exclusive, at most 32 days):
   `{"now": …, "reports": […]}`, oldest first.
 
+## Log
+
+`log.php` keeps the app's own log for 7 days: starts and how it last ended, network, failed sends,
+permissions and battery limits, crashes. Never positions, keys or use of the phone. The app sends new
+lines after a start, once an hour and when the connection returns. To read it:
+`bash server/log.sh <device>` (asks for `PING_READ_TOKEN`).
+
 ## Installing on a phone, without a cable
 
 1. Once: `bash android/new-signing-key.sh`, and back up the two files it names.

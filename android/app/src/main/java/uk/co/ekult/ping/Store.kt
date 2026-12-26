@@ -102,6 +102,11 @@ class Store private constructor(context: Context) {
         get() = prefs.getStringSet("alerts", null).orEmpty()
             .mapNotNull { name -> Alert.entries.find { it.name == name } }.toSet()
 
+    /** The last second of the log the server has. */
+    var logSentUpTo: Long
+        get() = prefs.getLong("logSentUpTo", 0)
+        set(at) = prefs.edit { putLong("logSentUpTo", at) }
+
     /** Last time the server answered an alert check, Unix milliseconds. */
     val lastCheckAt: Long get() = prefs.getLong("lastCheckAt", 0)
 

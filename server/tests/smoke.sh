@@ -180,6 +180,24 @@ get 'setup is over' 200
 same 'setup: gone, version kept' \
   "$(jq -c '[.setup, (.latest[] | select(.device == "phone2") | .report.version)]' "$site/out")" '[[],2]'
 
+log_url="http://127.0.0.1:$port/ping/log.php"
+url="$log_url"
+log() { expect "$1" "$2" -H "X-Ping-Token: $3" -d "{\"device\":\"$4\",\"lines\":$5}"; }
+lines="[{\"at\":$now,\"text\":\"app started\"},{\"at\":$now,\"text\":\"network: lost\"}]"
+log 'log: no such key' 401 "$other_key" phone2 "$lines"
+log 'log: another device' 401 "$key" a13 "$lines"
+log 'log: not lines' 400 "$key" phone2 '{"at":1}'
+log 'log: bad line' 400 "$key" phone2 '[{"at":"x","text":"y"}]'
+log 'log' 200 "$key" phone2 "$lines"
+log 'log: repeated' 200 "$key" phone2 "$lines"
+log 'log: shared token' 200 "$token" a13 "$lines"
+log 'log: too old' 200 "$key" phone2 '[{"at":1000,"text":"old"}]'
+log 'log: over the size of a report' 200 "$key" phone2 "[$(for i in 1 2 3; do printf '{"at":%s,"text":"%s"},' "$((now - i))" "$(head -c 3900 /dev/zero | tr '\0' x)"; done | sed 's/,$//')]"
+expect 'log: a phone key cannot read' 401 -H "X-Ping-Token: $key" -G -d device=phone2
+get 'log: read' 200 -d device=phone2
+same 'log: once, in order, without the old one' "$(jq -c '[.lines[] | .text | select(length < 100)]' "$site/out")" '["app started","network: lost"]'
+get 'log: bad device' 400 -d device=../x
+
 url="$claim_url"
 new_code=fedcba9876543210fedcba9876543210
 invite "$new_code" phone2 $((now + 600))
@@ -194,8 +212,10 @@ url="$read_url"
 week=$((7 * 86400))
 old() { query "INSERT INTO reports (device, id, at, received_at, lat, lon) VALUES ('$1', 'old-$2', $3, $3, 1, 2) RETURNING 1" > /dev/null; }
 old gone 1 $((now - week - 60))
+query "INSERT INTO log (device, at, text) VALUES ('gone', $((now - week - 60)), 'x') RETURNING 1" > /dev/null
 old a13 2 $((now - week + 600))
 get 'reading deletes' 200
+same 'reading: old log deleted too' "$(query "SELECT COUNT(*) FROM log WHERE device = 'gone'")" 0
 same 'reading: a silent phone is deleted too' "$(jq -c '[.latest[].device]' "$site/out")" '["a13"]'
 same 'reading: only the old one' "$(query "SELECT group_concat(id) FROM reports WHERE id LIKE 'old-%'")" old-2
 old gone 3 $((now - week - 60))

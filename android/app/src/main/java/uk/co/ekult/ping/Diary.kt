@@ -9,6 +9,11 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlinx.serialization.Serializable
+
+/** One line of the log; [at] in Unix seconds. */
+@Serializable
+data class LogLine(val at: Long, val text: String)
 
 /** Lines of text with their time, for at most [keepSecs]. */
 class LogFile(private val file: File, private val keepSecs: Long = KEEP_SECS) {
@@ -29,6 +34,17 @@ class LogFile(private val file: File, private val keepSecs: Long = KEEP_SECS) {
         if (oldest == null) oldest = now
     }
 
+    /** Everything from [at] on: other lines may share its second, so that one is included. */
+    @Synchronized
+    fun since(at: Long): List<LogLine> {
+        if (!file.exists()) return emptyList()
+        return file.useLines { lines ->
+            lines.mapNotNull { line ->
+                timeOf(line)?.takeIf { it >= at }?.let { LogLine(it, line.substringAfter(' ')) }
+            }.toList()
+        }
+    }
+
     private fun firstTime() =
         if (file.exists()) file.useLines { lines -> lines.firstNotNullOfOrNull(::timeOf) } else null
 
@@ -38,7 +54,8 @@ class LogFile(private val file: File, private val keepSecs: Long = KEEP_SECS) {
 
 /**
  * What the app did, to find out later why a report is missing: logcat only goes back an hour or so.
- * Never positions, tokens or what she did with the phone. Read it with
+ * Never positions, tokens or what she did with the phone: it is also sent to the server (log.php).
+ * Read it with `bash server/log.sh <device>`, or in a debug build with
  * `adb shell run-as uk.co.ekult.ping cat files/log.txt`.
  */
 object Diary {
@@ -58,6 +75,15 @@ object Diary {
         note("app started; last ended: ${ended ?: "unknown"}")
     }
 
+    fun since(at: Long): List<LogLine> = runCatching { log?.since(at) }.getOrNull().orEmpty()
+
+    /** Where the app was when it crashed. Not the message of the error: it could quote anything. */
+    fun crashed(error: Throwable) = note(
+        "crash: " + generateSequence(error) { it.cause }.take(3).joinToString(" / caused by ") { e ->
+            e.javaClass.name + " at " + e.stackTrace.take(12).joinToString(" < ")
+        }.take(3000),
+    )
+
     fun note(text: String, error: Throwable? = null) {
         if (error == null) Log.i(TAG, text) else Log.e(TAG, text, error)
         // A full disk must not stop the reports.
@@ -71,5 +97,10 @@ class PingApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Diary.open(this)
+        val usual = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            runCatching { Diary.crashed(error) }
+            usual?.uncaughtException(thread, error)
+        }
     }
 }

@@ -40,10 +40,10 @@ function require_method(string $method): void
 }
 
 /** The body as a JSON object. */
-function json_body(): array
+function json_body(int $maxBytes = MAX_BODY_BYTES): array
 {
-    $raw = (string) file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES + 1);
-    if (strlen($raw) > MAX_BODY_BYTES) {
+    $raw = (string) file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+    if (strlen($raw) > $maxBytes) {
         respond(413, ['error' => 'body too large']);
     }
     $in = json_decode($raw, true, 4);
@@ -143,12 +143,19 @@ function database(): PDO
         setup     TEXT,
         setup_at  INTEGER
     )');
+    $db->exec('CREATE TABLE IF NOT EXISTS log (
+        device TEXT NOT NULL,
+        at     INTEGER NOT NULL,
+        text   TEXT NOT NULL,
+        UNIQUE (device, at, text)
+    )');
     return $db;
 }
 
 function delete_old_reports(PDO $db): void
 {
     $db->prepare('DELETE FROM reports WHERE at < ?')->execute([time() - KEEP_SECS]);
+    $db->prepare('DELETE FROM log WHERE at < ?')->execute([time() - KEEP_SECS]);
     $db->prepare('UPDATE senders SET setup = NULL, setup_at = NULL WHERE setup_at < ?')
         ->execute([time() - KEEP_SECS]);
 }

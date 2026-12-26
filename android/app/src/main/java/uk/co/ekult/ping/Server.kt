@@ -3,6 +3,7 @@ package uk.co.ekult.ping
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -12,6 +13,7 @@ private const val SEND_URL = "https://ekult.co.uk/ping/ping.php"
 private const val READ_URL = "https://ekult.co.uk/ping/reports.php"
 private const val CLAIM_URL = "https://ekult.co.uk/ping/claim.php"
 private const val SETUP_URL = "https://ekult.co.uk/ping/setup.php"
+private const val LOG_URL = "https://ekult.co.uk/ping/log.php"
 private const val TIMEOUT_MS = 15_000
 
 fun upload(token: String, body: String): SendResult =
@@ -30,6 +32,14 @@ fun claim(key: String, code: String): Claim = post(CLAIM_URL, key, """{"code":"$
 
 fun sendSetup(key: String, step: SetupStep): Boolean =
     post(SETUP_URL, key, """{"step":"${step.id}"}""") { status, _ -> status == 200 } ?: false
+
+@Serializable
+private data class LogPart(val device: String, val lines: List<LogLine>)
+
+fun sendLog(token: String, device: String, lines: List<LogLine>): SendResult =
+    post(LOG_URL, token, Json.encodeToString(LogPart.serializer(), LogPart(device, lines))) { status, _ ->
+        sendResultOf(status)
+    } ?: SendResult.UNREACHABLE
 
 /** Null when the server could not be reached. */
 private fun <T> post(url: String, token: String, body: String, read: (status: Int, text: () -> String) -> T): T? {

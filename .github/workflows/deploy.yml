@@ -118,4 +118,5 @@ jobs:
           check 401 -d '{}' https://ekult.co.uk/ping/ping.php
           check 401 https://ekult.co.uk/ping/reports.php
           check 400 -d '{}' https://ekult.co.uk/ping/claim.php
+          check 401 -d '{}' https://ekult.co.uk/ping/log.php
           check 200 https://ekult.co.uk/ping/instalar.html

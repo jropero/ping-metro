@@ -36,6 +36,9 @@ import kotlinx.coroutines.sync.Mutex
 private const val INTERVAL_MS = 5 * 60_000L
 private const val LOCATION_TIMEOUT_MS = 30_000L
 private const val LOCATION_MAX_AGE_MS = 60_000L
+private const val LOG_EVERY_SECS = 60 * 60L
+/** log.php takes 200. */
+private const val LOG_PART = 200
 private const val WAKE_LOCK_MS = 3 * 60_000L
 private const val NOTIFICATION_ID = 1
 
@@ -55,6 +58,8 @@ class PingService : Service() {
     /** Only used by report(), one at a time. */
     private val fixes = FixPolicy()
     private var lastSteps: Long? = null
+    private var lastHealth: String? = null
+    private var lastLog: Long? = null
 
     private fun uptime() = SystemClock.elapsedRealtime() / 1000
 
@@ -85,7 +90,9 @@ class PingService : Service() {
                 usable = network
                 val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                 Diary.note("network: ${if (wifi) "wifi" else "mobile or other"} works")
-                if (store.state.value.enabled && store.queue.size > 0 && canNotify(SENDER_CHANNEL)) work("connection back") { sendQueued() }
+                if (store.state.value.enabled && store.queue.size > 0 && canNotify(SENDER_CHANNEL)) work("connection back") {
+                    if (sendQueued() == SendResult.STORED) sendLog()
+                }
             }
         }
 
@@ -187,10 +194,31 @@ class PingService : Service() {
         // Never log the position itself.
         val power = getSystemService(PowerManager::class.java)
         Diary.note("report: position=${if (fix == null) "none" else if (look) "new" else "same"} battery=${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} sleeping=${power.isDeviceIdleMode}")
-        sendQueued(hadPosition = fix != null)
+        val health = healthText()
+        if (health != lastHealth) Diary.note(health)
+        lastHealth = health
+        val result = sendQueued(hadPosition = fix != null)
+        val due = lastLog.let { it == null || uptime() - it >= LOG_EVERY_SECS }
+        if (due && result == SendResult.STORED) sendLog()
     }
 
-    private fun sendQueued(hadPosition: Boolean = store.state.value.lastHadPosition) {
+    /** After a start, once an hour, and when the connection returns: what explains a silence. */
+    private fun sendLog() {
+        val sent = store.logSentUpTo
+        val lines = Diary.since(sent)
+        val config = store.state.value
+        if (lines.isNotEmpty() && lines.last().at > sent) {
+            for (part in lines.chunked(LOG_PART)) {
+                val result = sendLog(config.token, config.device, part)
+                // Refused for good: skip it, or it would block everything after it.
+                if (result != SendResult.STORED && result != SendResult.REJECTED) return
+                store.logSentUpTo = part.last().at
+            }
+        }
+        lastLog = uptime()
+    }
+
+    private fun sendQueued(hadPosition: Boolean = store.state.value.lastHadPosition): SendResult? {
         val waiting = store.queue.size
         val result = store.queue.drain { body -> upload(store.state.value.token, body) }
         Diary.note("send: result=$result waiting=$waiting pending=${store.queue.size}")
@@ -200,6 +228,7 @@ class PingService : Service() {
             SendResult.BAD_TOKEN -> store.failed("La clave no es correcta.")
             SendResult.UNREACHABLE, null -> store.failed("Sin conexión con el servidor. Se reintentará.")
         }
+        return result
     }
 
     @SuppressLint("MissingPermission") // checked in the first line

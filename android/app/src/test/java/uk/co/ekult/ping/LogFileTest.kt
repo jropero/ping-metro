@@ -30,4 +30,17 @@ class LogFileTest {
         LogFile(file).add(start + KEEP_SECS + 7200, "now", madrid)
         assertEquals(listOf("newer", "now"), file.readLines().map { it.substringAfter(' ') })
     }
+
+    @Test
+    fun `gives back what is new, with the second it was asked from`() {
+        val file = folder.root.resolve("since.txt")
+        val log = LogFile(file)
+        assertEquals(emptyList<LogLine>(), log.since(0))
+        log.add(1_800_000_000, "one")
+        log.add(1_800_000_060, "two words")
+        log.add(1_800_000_060, "three")
+        assertEquals(3, log.since(0).size)
+        assertEquals(listOf(LogLine(1_800_000_060, "two words"), LogLine(1_800_000_060, "three")), log.since(1_800_000_060))
+        assertEquals(emptyList<LogLine>(), log.since(1_800_000_061))
+    }
 }

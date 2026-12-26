@@ -20,7 +20,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - A quiet phone means "not used", never "she is in bed": word every message that way.
 
 ## Layout
-- `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read), `claim.php` (one-time code → the phone's own key), `setup.php` (pending setup step), `instalar.html` (the page she opens). `server/invite.sh` makes the link and deploys. A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
+- `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read), `claim.php` (one-time code → the phone's own key), `setup.php` (pending setup step), `log.php` (the app's log, read with `server/log.sh`), `instalar.html` (the page she opens). `server/invite.sh` makes the link and deploys. A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
   - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`.
   - Both roles: `Notices` (channels, whether notifications can be seen).
@@ -42,7 +42,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. With the screen off its background scan does not find the home network (also seen by turning Wi-Fi off and on). Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
 - With a VPN on (the user's `uk.co.ekult.monitor` on the moto), the app only sees the VPN: Wi-Fi drops are not in the log and waiting reports go with the next report, not on reconnection.
 - Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
-- The signing key (`~/.config/ping-metro/`, `android/keystore.properties`) is not in git. Losing it means reinstalling on her phone. Release builds have no `run-as`, so no log.
+- The signing key (`~/.config/ping-metro/`, `android/keystore.properties`) is not in git. Losing it means reinstalling on her phone. Release builds have no `run-as`: use `server/log.sh`.
 - Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
 - Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.
 - The server's SSH port sometimes doesn't answer: rerun the deploy before looking for a bug.
@@ -51,7 +51,8 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Commands
 - `bash server/tests/smoke.sh`
 - `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`, then `adb install -r app/build/outputs/apk/debug/app-debug.apk` (sending resumes by itself).
-- `adb shell run-as uk.co.ekult.ping cat files/log.txt`: the app's own log (`Diary`, 7 days): starts and how it last ended, network, reports, alert checks. Never put positions, tokens or her use of the phone in it. `adb logcat -s PingMetro` shows the same but only goes back an hour or two.
+- `bash server/log.sh <device>` (asks for the reading token, so the user runs it): the log each phone sends hourly. Everything written with `Diary.note` ends up on the server.
+- `adb shell run-as uk.co.ekult.ping cat files/log.txt` (debug builds): the app's own log (`Diary`, 7 days): starts and how it last ended, network, reports, alert checks. Never put positions, tokens or her use of the phone in it. `adb logcat -s PingMetro` shows the same but only goes back an hour or two.
 
 ## Status (2026-12-26)
 - Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.

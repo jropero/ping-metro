@@ -22,8 +22,8 @@ android {
         // Target phone: Android 14 (API 34). Development phone: Android 16 (API 36). Rehearsal phone: Android 12.
         minSdk = 31
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
     }
 
     signingConfigs {
@@ -44,7 +44,7 @@ android {
             signingConfig = own ?: if (hasProperty("testSigning")) signingConfigs.getByName("debug") else null
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Both phones; the Samsung is 32-bit only.
             ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         }
