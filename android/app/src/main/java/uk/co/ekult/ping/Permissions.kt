@@ -9,6 +9,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.net.toUri
@@ -17,8 +18,10 @@ val BASIC_PERMISSIONS = arrayOf(
     ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, ACTIVITY_RECOGNITION, POST_NOTIFICATIONS,
 )
 
+/** Before Android 13 notifications need no permission, and asking for it always answers no. */
 fun Context.has(permission: String) =
-    checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    (permission == POST_NOTIFICATIONS && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) ||
+        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
 @SuppressLint("BatteryLife") // sideloaded, and the app has to work while the phone sleeps
 fun Context.askToIgnoreBatteryOptimizations() = startActivity(

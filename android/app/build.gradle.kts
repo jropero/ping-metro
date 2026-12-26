@@ -19,11 +19,11 @@ android {
 
     defaultConfig {
         applicationId = "uk.co.ekult.ping"
-        // Target phone: Android 14 (API 34). Development phone: Android 16 (API 36).
-        minSdk = 34
+        // Target phone: Android 14 (API 34). Development phone: Android 16 (API 36). Rehearsal phone: Android 12.
+        minSdk = 31
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
 
     signingConfigs {
@@ -36,11 +36,11 @@ android {
     }
 
     buildTypes {
-        // The same key for both, so one can be installed over the other.
-        val own = signingConfigs.findByName("ping")
+        // The same key for both, so one can be installed over the other. -PtestSigning uses the PC's debug
+        // key instead: only to update a phone that still has a build signed with it.
+        val own = if (hasProperty("testSigning")) null else signingConfigs.findByName("ping")
         debug { own?.let { signingConfig = it } }
         release {
-            // -PtestSigning: only to try a release build before the key exists.
             signingConfig = own ?: if (hasProperty("testSigning")) signingConfigs.getByName("debug") else null
             isMinifyEnabled = true
             isShrinkResources = true

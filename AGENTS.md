@@ -33,6 +33,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - Timers stop while the phone sleeps: reports and alert checks run from `setExactAndAllowWhileIdle`. The battery exemption is what allows exact alarms.
 - Restarting the location service from the background needs "Permitir siempre".
 - After a reboot nothing is sent until the phone is unlocked once. "Forzar detención" stops the app until it is opened.
+- `minSdk` is 31 only for the rehearsal phone (moto g50, Android 12).
 - The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
 - The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
 - The unlock (`USER_PRESENT`) is sent by SystemUI: its receiver must be `RECEIVER_EXPORTED`, or it never arrives.
