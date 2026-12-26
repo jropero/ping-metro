@@ -29,6 +29,16 @@ data class Access(val basic: Boolean, val background: Boolean, val battery: Bool
     val complete get() = basic && background && battery
 }
 
+/** The first thing still missing, or null. */
+fun Context.pendingStep(): SetupStep? = when {
+    !has(ACCESS_FINE_LOCATION) -> SetupStep.LOCATION
+    !has(ACTIVITY_RECOGNITION) -> SetupStep.ACTIVITY
+    !canNotify(SENDER_CHANNEL) -> SetupStep.NOTIFICATIONS
+    !has(ACCESS_BACKGROUND_LOCATION) -> SetupStep.BACKGROUND
+    !readAccess().battery -> SetupStep.BATTERY
+    else -> null
+}
+
 fun Context.readAccess() = Access(
     basic = BASIC_PERMISSIONS.all { has(it) },
     background = has(ACCESS_BACKGROUND_LOCATION),

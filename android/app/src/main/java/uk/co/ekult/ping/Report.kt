@@ -23,6 +23,8 @@ data class Report(
     val moved: Boolean? = null,
     val unlocks: Int? = null,
     @SerialName("screen_secs") val screenSecs: Long? = null,
+    /** Of the app: shows which phone still needs an update. */
+    val version: Long? = null,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 

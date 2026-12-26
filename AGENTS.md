@@ -8,7 +8,8 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - **Nothing is kept longer than 7 days**, on the server or on the phones, not even summaries without positions.
 - **Never record which apps she uses** or what she does in them: only unlocks, seconds in use, charger, movement and steps.
 - The sender always shows its notification. No hidden mode: while notifications are off (the app or its channel) it records and sends nothing, and resumes by itself when they are back.
-- Two tokens: `PING_TOKEN` can only send, `PING_READ_TOKEN` can only read. The Samsung never gets the reading one.
+- One sending key per phone, only for its own device name, plus `PING_READ_TOKEN`, which can only read. The Samsung never gets the reading one. The shared `PING_TOKEN` goes away once both phones have their own.
+- The repo is public: no keys, links, or names of people in it or in the APK.
 - No beacons or other hardware, so no room detection.
 - Never log or print positions or tokens (logcat, CI output, error messages). `device-dumps/` must stay free of serials and SIM numbers.
 - The app's UI is in Spanish, with large text.
@@ -19,10 +20,11 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - A quiet phone means "not used", never "she is in bed": word every message that way.
 
 ## Layout
-- `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read). A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
+- `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read), `claim.php` (one-time code → the phone's own key), `setup.php` (pending setup step), `instalar.html` (the page she opens). `server/invite.sh` makes the link and deploys. A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
-  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`.
+  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`.
   - Both roles: `Notices` (channels, whether notifications can be seen).
+  - Set up by link: `InviteScreen` (consent, then the key), `SenderScreen` (permissions; starts by itself).
   - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
   - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
   - Look: Windows Phone "Metro", always black. `Metro` (colours, Selawik font, tiles, tilt, app bar), `Pivot` (endless swipe between pages), `Ui` (text and buttons, also used by the sender). Reference: `docs/metro-ui.md` in the sibling project basel-transit.
@@ -39,6 +41,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. With the screen off its background scan does not find the home network (also seen by turning Wi-Fi off and on). Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
 - With a VPN on (the user's `uk.co.ekult.monitor` on the moto), the app only sees the VPN: Wi-Fi drops are not in the log and waiting reports go with the next report, not on reconnection.
 - Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
+- The signing key (`~/.config/ping-metro/`, `android/keystore.properties`) is not in git. Losing it means reinstalling on her phone. Release builds have no `run-as`, so no log.
 - Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
 - Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.
 - The server's SSH port sometimes doesn't answer: rerun the deploy before looking for a bug.

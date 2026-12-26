@@ -57,6 +57,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val REFRESH_MS = 60_000L
+/** While a phone is being set up: someone may be helping over the phone. */
+private const val SETUP_REFRESH_MS = 10_000L
 private const val TICK_MS = 10_000L
 private val PAGES = listOf("ahora", "día", "avisos")
 private const val DAY_PAGE = 1
@@ -103,7 +105,7 @@ fun ViewerScreen(store: Store, state: PingState) {
                     }
                     problem = answer.takeIf { it !is Fetched.Ok }
                     loading = false
-                    delay(REFRESH_MS)
+                    delay(if (received?.latest?.setup.isNullOrEmpty()) REFRESH_MS else SETUP_REFRESH_MS)
                 }
             } finally {
                 loading = false
@@ -141,6 +143,12 @@ fun ViewerScreen(store: Store, state: PingState) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         LoadingDots(loading)
         NotificationsOff(state)
+        data?.latest?.setup?.forEach {
+            Tile(
+                "instalando Ping en ${it.device}", missingText(it.step),
+                Modifier.padding(GUTTER, 12.dp).fillMaxWidth(), Metro.Steel, detail = agoText(now - it.at),
+            )
+        }
         data?.let { Devices(it.latest.latest, item) { device -> chosen = device } }
         Box(Modifier.weight(1f)) {
             Pivot(pivot, PAGES, Modifier.fillMaxSize()) { page ->
@@ -348,6 +356,7 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
     AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
     AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
     AlertRow("fuera de casa", if (state.home == null) "Falta decir dónde está su casa." else "Si el móvil sale de casa.", state.home == null)
+    item.report.version?.let { Body("Versión de Ping en ese móvil: $it") }
     item.position?.point()?.let { here ->
         SmallButton(if (state.home == null) "Su casa es la ubicación actual" else "Cambiar su casa a la actual") {
             store.setHome(here)

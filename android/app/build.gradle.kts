@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+}
+
+// Outside git. Made once by new-signing-key.sh; without it a release cannot be signed.
+val signing = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
 android {
@@ -15,8 +22,32 @@ android {
         // Target phone: Android 14 (API 34). Development phone: Android 16 (API 36).
         minSdk = 34
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
+    }
+
+    signingConfigs {
+        if (!signing.isEmpty) create("ping") {
+            storeFile = file(signing.getProperty("file"))
+            storePassword = signing.getProperty("password")
+            keyAlias = "ping"
+            keyPassword = signing.getProperty("password")
+        }
+    }
+
+    buildTypes {
+        // The same key for both, so one can be installed over the other.
+        val own = signingConfigs.findByName("ping")
+        debug { own?.let { signingConfig = it } }
+        release {
+            // -PtestSigning: only to try a release build before the key exists.
+            signingConfig = own ?: if (hasProperty("testSigning")) signingConfigs.getByName("debug") else null
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            // Both phones; the Samsung is 32-bit only.
+            ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        }
     }
 
     compileOptions {

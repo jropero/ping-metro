@@ -19,6 +19,7 @@ data class StoredReport(
     val moved: Boolean? = null,
     val unlocks: Int? = null,
     @SerialName("screen_secs") val screenSecs: Long? = null,
+    val version: Long? = null,
 )
 
 @Serializable
@@ -29,11 +30,16 @@ data class DeviceLatest(
     val position: StoredReport? = null,
 )
 
+/** A phone that accepted its invitation but has not sent anything yet. */
+@Serializable
+data class PendingSetup(val device: String, val step: String, val at: Long)
+
 @Serializable
 data class Latest(
     /** The server's clock, Unix seconds. */
     val now: Long,
     val latest: List<DeviceLatest>,
+    val setup: List<PendingSetup> = emptyList(),
 ) {
     companion object {
         fun parse(text: String): Latest = json.decodeFromString(serializer(), text)

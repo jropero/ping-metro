@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** The phone whose position is shared. */
 @Composable
@@ -35,6 +37,21 @@ fun SenderScreen(store: Store, state: PingState) {
         visible = context.canNotify(SENDER_CHANNEL)
         if (visible && !before && store.state.value.enabled) PingService.start(context)
         onPauseOrDispose { }
+    }
+    if (state.startWhenReady) {
+        val step = remember(access, visible) { context.pendingStep() }
+        LaunchedEffect(step) {
+            if (step == null) {
+                store.setEnabled(true)
+                PingService.start(context)
+                return@LaunchedEffect
+            }
+            // So whoever helps on the phone knows what to say; not worth insisting for long.
+            repeat(5) {
+                if (withContext(Dispatchers.IO) { sendSetup(state.token, step) }) return@LaunchedEffect
+                delay(5_000)
+            }
+        }
     }
     when {
         !visible && (state.enabled || access.complete) -> {
@@ -51,6 +68,14 @@ fun SenderScreen(store: Store, state: PingState) {
                 PingService.stop(context)
             },
         )
+        state.sendOnly -> {
+            Title("Parado")
+            Body("No se está enviando nada.")
+            BigButton("Empezar") {
+                store.setEnabled(true)
+                PingService.start(context)
+            }
+        }
         else -> Setup(state) { device, token ->
             store.configure(device, token)
             store.setEnabled(true)
@@ -66,15 +91,19 @@ private fun AccessSteps(access: Access, onChange: () -> Unit) {
     Title("Permisos")
     when {
         !access.basic -> {
-            Body("1 de 3. Permite la ubicación precisa, la actividad física (pasos) y las notificaciones.")
+            Body(
+                "Paso 1 de 3. Toca el botón azul. El móvil te hará unas preguntas:\n\n" +
+                    "• Ubicación: deja «Precisa» y toca la primera opción, «Mientras…»\n" +
+                    "• Actividad física: «Permitir»\n• Notificaciones: «Permitir»",
+            )
             BigButton("Dar permisos") { request.launch(BASIC_PERMISSIONS) }
         }
         !access.background -> {
-            Body("2 de 3. En la pantalla siguiente elige «Permitir siempre».")
+            Body("Paso 2 de 3. Toca el botón azul. En la pantalla siguiente elige «Permitir siempre» y vuelve atrás.")
             BigButton("Permitir siempre") { request.launch(arrayOf(ACCESS_BACKGROUND_LOCATION)) }
         }
         else -> {
-            Body("3 de 3. Permite que la app funcione con la pantalla apagada.")
+            Body("Paso 3 de 3. Toca el botón azul y después «Permitir». Así funciona con la pantalla apagada.")
             BigButton("Permitir en segundo plano") { context.askToIgnoreBatteryOptimizations() }
         }
     }

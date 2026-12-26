@@ -181,6 +181,7 @@ class PingService : Service() {
                 moved = seen.moved,
                 unlocks = seen.use.unlocks,
                 screenSecs = seen.use.seconds,
+                version = packageManager.getPackageInfo(packageName, 0).longVersionCode,
             ),
         )
         // Never log the position itself.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs ping.php and reports.php under PHP's built-in server, in a copy of the live folder layout.
+# Runs the endpoints under PHP's built-in server, in a copy of the live folder layout.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -121,12 +121,74 @@ post 'activity report' 200 "$active"
 post 'bad moved' 400 "{$base,\"id\":\"report-0004\",\"moved\":1}"
 post 'bad plugged' 400 "{$base,\"id\":\"report-0004\",\"plugged\":\"yes\"}"
 post 'bad unlocks' 400 "{$base,\"id\":\"report-0004\",\"unlocks\":-1}"
+post 'bad version' 400 "{$base,\"id\":\"report-0004\",\"version\":0}"
 post 'bad screen_secs' 400 "{$base,\"id\":\"report-0004\",\"screen_secs\":1.5}"
 url="$read_url"
 get 'activity in the history' 200 "${range[@]}"
 same 'activity values' \
   "$(jq -c '.reports[] | select(.id == "report-0003") | [.plugged, .moved, .unlocks, .screen_secs]' "$site/out")" \
   '[true,false,2,95]'
+
+# Invitations: one code, one phone, one key
+claim_url="http://127.0.0.1:$port/ping/claim.php"
+setup_url="http://127.0.0.1:$port/ping/setup.php"
+code=0123456789abcdef0123456789abcdef
+key="$(printf 'a%.0s' $(seq 64))"
+other_key="$(printf 'b%.0s' $(seq 64))"
+invite() { printf '{"code":"%s","device":"%s","expires":%s}' "$(printf '%s' "$1" | sha256sum | cut -d' ' -f1)" "$2" "$3" > "$site/ping-data/invite.json"; }
+claim() { expect "$1" "$2" -H "X-Ping-Token: $3" -d "{\"code\":\"$4\"}"; }
+url="$claim_url"
+expect 'claim: GET' 405
+claim 'claim: no invitation' 403 "$key" "$code"
+invite "$code" phone2 $((now - 1))
+claim 'claim: expired' 410 "$key" "$code"
+invite "$code" phone2 $((now + 600))
+claim 'claim: wrong code' 403 "$key" "${code/0/f}"
+claim 'claim: malformed code' 400 "$key" nope
+claim 'claim: weak key' 400 short "$code"
+same 'claim: nothing stored by refusals' "$(query 'SELECT COUNT(*) FROM senders')" 0
+claim 'claim' 200 "$key" "$code"
+same 'claim: says the device' "$(jq -r .device "$site/out")" phone2
+claim 'claim: same phone again' 200 "$key" "$code"
+claim 'claim: another phone' 409 "$other_key" "$code"
+invite "$code" phone2 $((now - 1))
+claim 'claim: same phone after it expired' 200 "$key" "$code"
+same 'claim: key not stored readable' "$(query "SELECT COUNT(*) FROM senders WHERE key_hash = '$key'")" 0
+
+url="$setup_url"
+step() { expect "$1" "$2" -H "X-Ping-Token: $3" -d "{\"step\":\"$4\"}"; }
+step 'setup: no such key' 401 "$other_key" battery
+step 'setup: shared token' 400 "$token" battery
+step 'setup: unknown step' 400 "$key" lunch
+step 'setup' 200 "$key" battery
+url="$read_url"
+expect 'phone key cannot read' 401 -H "X-Ping-Token: $key"
+get 'setup in the latest' 200
+same 'setup: shown before any report' "$(jq -c '[.setup[] | [.device, .step]]' "$site/out")" '[["phone2","battery"]]'
+
+url="$send_url"
+own() { expect "$1" "$2" -H "X-Ping-Token: $3" -d "{\"device\":\"$4\",\"id\":\"report-own1\",\"at\":$now,\"version\":2}"; }
+own 'own key: another device' 401 "$key" a13
+own 'own key' 200 "$key" phone2
+: > "$site/ping-data/token.sha256"
+own 'own key without a shared token' 200 "$key" phone2
+own 'empty shared token lets nobody in' 401 '' phone2
+own 'old shared token' 401 "$token" phone2
+printf '%s' "$token" | sha256sum | cut -d' ' -f1 > "$site/ping-data/token.sha256"
+url="$read_url"
+get 'setup is over' 200
+same 'setup: gone, version kept' \
+  "$(jq -c '[.setup, (.latest[] | select(.device == "phone2") | .report.version)]' "$site/out")" '[[],2]'
+
+url="$claim_url"
+new_code=fedcba9876543210fedcba9876543210
+invite "$new_code" phone2 $((now + 600))
+claim 'claim: new invitation' 200 "$other_key" "$new_code"
+url="$send_url"
+own 'replaced key' 401 "$key" phone2
+own 'new key' 200 "$other_key" phone2
+query "DELETE FROM reports WHERE device = 'phone2' RETURNING 1" > /dev/null
+url="$read_url"
 
 # Deletion after 7 days, by reading (the daily call) and by sending
 week=$((7 * 86400))
@@ -159,7 +221,7 @@ same 'upgrade: old row reads back' "$(jq -c '.latest[0].report | [.battery, .mov
 
 rm "$db"
 get 'latest without a database' 200
-same 'latest without a database: empty' "$(jq -c .latest "$site/out")" '[]'
+same 'latest without a database: empty' "$(jq -c '[.latest, .setup]' "$site/out")" '[[],[]]'
 url="http://127.0.0.1:$port/ping/common.php"
 expect 'common.php does nothing by itself' 200
 same 'common.php prints nothing' "$(cat "$site/out")" ''

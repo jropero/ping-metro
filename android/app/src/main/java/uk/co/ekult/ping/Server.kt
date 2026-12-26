@@ -4,13 +4,36 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 private const val SEND_URL = "https://ekult.co.uk/ping/ping.php"
 private const val READ_URL = "https://ekult.co.uk/ping/reports.php"
+private const val CLAIM_URL = "https://ekult.co.uk/ping/claim.php"
+private const val SETUP_URL = "https://ekult.co.uk/ping/setup.php"
 private const val TIMEOUT_MS = 15_000
 
-fun upload(token: String, body: String): SendResult {
-    val connection = URL(SEND_URL).openConnection() as HttpURLConnection
+fun upload(token: String, body: String): SendResult =
+    post(SEND_URL, token, body) { status, _ -> sendResultOf(status) } ?: SendResult.UNREACHABLE
+
+/** Registers [key] as this phone's own, with the one-time code of an invitation. */
+fun claim(key: String, code: String): Claim = post(CLAIM_URL, key, """{"code":"$code"}""") { status, text ->
+    when (status) {
+        200 -> runCatching {
+            Claim.Ok(Json.parseToJsonElement(text()).jsonObject.getValue("device").jsonPrimitive.content)
+        }.getOrDefault(Claim.Failed)
+        403, 409, 410 -> Claim.Refused
+        else -> Claim.Failed
+    }
+} ?: Claim.Failed
+
+fun sendSetup(key: String, step: SetupStep): Boolean =
+    post(SETUP_URL, key, """{"step":"${step.id}"}""") { status, _ -> status == 200 } ?: false
+
+/** Null when the server could not be reached. */
+private fun <T> post(url: String, token: String, body: String, read: (status: Int, text: () -> String) -> T): T? {
+    val connection = URL(url).openConnection() as HttpURLConnection
     return try {
         connection.requestMethod = "POST"
         connection.connectTimeout = TIMEOUT_MS
@@ -22,10 +45,10 @@ fun upload(token: String, body: String): SendResult {
         connection.outputStream.use { it.write(body.toByteArray()) }
         val status = connection.responseCode
         if (status != 200) Diary.note("server answered $status")
-        sendResultOf(status)
+        read(status) { connection.inputStream.bufferedReader().use { it.readText() } }
     } catch (e: IOException) {
         Diary.note("could not send: ${e.javaClass.simpleName}")
-        SendResult.UNREACHABLE
+        null
     } finally {
         connection.disconnect()
     }

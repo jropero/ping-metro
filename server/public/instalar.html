@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Instalar Ping</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; padding: 24px 20px 48px; background: #000; color: #fff; font: 24px/1.4 "Segoe UI", Roboto, sans-serif }
+  main { max-width: 34rem; margin: 0 auto }
+  h1 { font-weight: 300; font-size: 44px; line-height: 1.15; margin: 0 0 8px }
+  h2 { font-weight: 300; font-size: 34px; line-height: 1.2; margin: 44px 0 8px }
+  p, ol { margin: 0 0 18px }
+  ol { padding-left: 1.3em }
+  li { margin-bottom: 8px }
+  a.button { display: block; padding: 24px 16px; background: #0050ef; color: #fff; font-size: 30px; text-align: center; text-decoration: none }
+  a.button[hidden] { display: none }
+  a.button:focus-visible { outline: 4px solid #fff; outline-offset: 4px }
+  .warning { padding: 16px; background: #f0a30a; color: #000 }
+</style>
+<main>
+  <h1>Ping</h1>
+  <p id="intro">Son dos pasos. Hazlos en orden.</p>
+  <p class="warning" id="missing" hidden>Ping todavía no está instalado. Haz primero el paso 1.</p>
+  <p class="warning" id="incomplete" hidden>A este enlace le falta una parte. Ábrelo otra vez desde el mensaje que recibiste.</p>
+
+  <h2>1. Instalar</h2>
+  <a class="button" href="https://github.com/jropero/ping-metro/releases/latest/download/ping.apk">Instalar</a>
+  <ol style="margin-top:18px">
+    <li>Si pregunta si quieres descargar el archivo, di que sí.</li>
+    <li>Cuando termine, toca «Abrir».</li>
+    <li>Si el móvil no deja instalar, toca «Ajustes», activa el permiso y vuelve atrás.</li>
+    <li>Toca «Instalar». Después vuelve a esta página.</li>
+  </ol>
+
+  <h2>2. Conectar</h2>
+  <a class="button" id="connect">Conectar</a>
+  <p style="margin-top:18px">Se abrirá Ping y te explicará qué comparte antes de empezar.</p>
+</main>
+<script>
+  // The code is after the #, which browsers never send to a server.
+  const link = new URLSearchParams(location.hash.slice(1))
+  const connect = document.getElementById('connect')
+  if (/^[0-9a-f]{32}$/.test(link.get('c') || '')) {
+    const back = location.origin + location.pathname + '?falta' + location.hash
+    connect.href = 'intent://conectar?' + link.toString().replace(/\+/g, '%20') +
+      '#Intent;scheme=ping-metro;package=uk.co.ekult.ping;S.browser_fallback_url=' + encodeURIComponent(back) + ';end'
+    document.getElementById('missing').hidden = location.search !== '?falta'
+  } else {
+    connect.hidden = true
+    document.getElementById('incomplete').hidden = false
+  }
+</script>
+</html>

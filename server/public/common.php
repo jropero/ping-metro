@@ -1,11 +1,13 @@
 <?php
-// Shared by ping.php and reports.php; does nothing when requested directly.
+// Shared by the other files; does nothing when requested directly.
 //
 // Data lives outside the web root, two levels above this folder:
 //   <site>/public_html/ping/              this folder
-//   <site>/ping-data/token.sha256         SHA-256 of PING_TOKEN (sending), written by the deploy
+//   <site>/ping-data/token.sha256         SHA-256 of PING_TOKEN (sending, any device), written by the
+//                                         deploy; empty when only per-phone keys are in use
 //   <site>/ping-data/read-token.sha256    SHA-256 of PING_READ_TOKEN (reading), idem
-//   <site>/ping-data/ping.sqlite          created on the first valid report
+//   <site>/ping-data/invite.json          the current invitation, idem (see claim.php)
+//   <site>/ping-data/ping.sqlite          reports and per-phone keys, created when first needed
 declare(strict_types=1);
 
 ini_set('display_errors', '0');
@@ -14,6 +16,11 @@ define('DATA_DIR', dirname(__DIR__, 2) . '/ping-data');
 
 /** Nothing is kept longer than this. */
 const KEEP_SECS = 7 * 86400;
+
+const MAX_BODY_BYTES = 8192;
+
+/** What a phone being set up may still be missing, in the order it asks. */
+const SETUP_STEPS = ['location', 'activity', 'notifications', 'background', 'battery'];
 
 function respond(int $status, array $body): never
 {
@@ -32,11 +39,65 @@ function require_method(string $method): void
     }
 }
 
-function require_token(string $hashFile): void
+/** The body as a JSON object. */
+function json_body(): array
+{
+    $raw = (string) file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES + 1);
+    if (strlen($raw) > MAX_BODY_BYTES) {
+        respond(413, ['error' => 'body too large']);
+    }
+    $in = json_decode($raw, true, 4);
+    if (!is_array($in) || ($in !== [] && array_is_list($in))) {
+        respond(400, ['error' => 'body must be a JSON object']);
+    }
+    return $in;
+}
+
+function valid_device(mixed $device): bool
+{
+    return is_string($device) && preg_match('/\A[a-z0-9-]{1,32}\z/', $device) === 1;
+}
+
+/** The SHA-256 in a file of DATA_DIR, or null. */
+function stored_hash(string $hashFile): ?string
 {
     $file = DATA_DIR . "/$hashFile";
-    $expected = is_file($file) ? trim((string) file_get_contents($file)) : '';
-    if (!preg_match('/^[0-9a-f]{64}$/', $expected)) {
+    $hash = is_file($file) ? trim((string) file_get_contents($file)) : '';
+    return preg_match('/^[0-9a-f]{64}$/', $hash) ? $hash : null;
+}
+
+/** The device whose own key this is, or null for the shared PING_TOKEN, which may send as any. */
+function require_sender(): ?string
+{
+    $hash = hash('sha256', $_SERVER['HTTP_X_PING_TOKEN'] ?? '');
+    $shared = stored_hash('token.sha256');
+    if ($shared !== null && hash_equals($shared, $hash)) {
+        return null;
+    }
+    // A request without a valid key must not create the database.
+    if (is_file(DATA_DIR . '/ping.sqlite')) {
+        try {
+            $query = database()->prepare('SELECT device FROM senders WHERE key_hash = ?');
+            $query->execute([$hash]);
+            $device = $query->fetchColumn();
+        } catch (Throwable $e) {
+            error_log('ping: ' . $e->getMessage());
+            respond(500, ['error' => 'could not check the key']);
+        }
+        if ($device !== false) {
+            return $device;
+        }
+    } elseif ($shared === null) {
+        error_log('ping: no sending key yet');
+        respond(503, ['error' => 'not configured']);
+    }
+    respond(401, ['error' => 'bad token']);
+}
+
+function require_token(string $hashFile): void
+{
+    $expected = stored_hash($hashFile);
+    if ($expected === null) {
         error_log("ping: $hashFile is missing or malformed");
         respond(503, ['error' => 'not configured']);
     }
@@ -71,13 +132,23 @@ function database(): PDO
     )');
     $db->exec('CREATE INDEX IF NOT EXISTS reports_device_at ON reports (device, at)');
     $existing = array_column($db->query('PRAGMA table_info(reports)')->fetchAll(), 'name');
-    foreach (array_diff(['plugged', 'moved', 'unlocks', 'screen_secs'], $existing) as $column) {
+    foreach (array_diff(['plugged', 'moved', 'unlocks', 'screen_secs', 'version'], $existing) as $column) {
         $db->exec("ALTER TABLE reports ADD COLUMN $column INTEGER");
     }
+    // One key per phone. code_hash is the invitation it came from, which cannot be used again.
+    $db->exec('CREATE TABLE IF NOT EXISTS senders (
+        device    TEXT PRIMARY KEY,
+        key_hash  TEXT NOT NULL,
+        code_hash TEXT NOT NULL,
+        setup     TEXT,
+        setup_at  INTEGER
+    )');
     return $db;
 }
 
 function delete_old_reports(PDO $db): void
 {
     $db->prepare('DELETE FROM reports WHERE at < ?')->execute([time() - KEEP_SECS]);
+    $db->prepare('UPDATE senders SET setup = NULL, setup_at = NULL WHERE setup_at < ?')
+        ->execute([time() - KEEP_SECS]);
 }

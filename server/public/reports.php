@@ -7,7 +7,7 @@ require __DIR__ . '/common.php';
 
 const MAX_RANGE_SECS = 32 * 86400;
 const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps,
-    plugged, moved, unlocks, screen_secs';
+    plugged, moved, unlocks, screen_secs, version';
 
 /** Unix seconds from the query string. */
 function seconds(string $name): int
@@ -33,7 +33,7 @@ require_token('read-token.sha256');
 $history = $_GET !== [];
 if ($history) {
     $device = $_GET['device'] ?? null;
-    if (!is_string($device) || !preg_match('/\A[a-z0-9-]{1,32}\z/', $device)) {
+    if (!valid_device($device)) {
         respond(400, ['error' => 'invalid device']);
     }
     $from = seconds('from');
@@ -44,7 +44,7 @@ if ($history) {
 }
 
 if (!is_file(DATA_DIR . '/ping.sqlite')) {
-    respond(200, ['now' => time(), $history ? 'reports' : 'latest' => []]);
+    respond(200, ['now' => time()] + ($history ? ['reports' => []] : ['latest' => [], 'setup' => []]));
 }
 
 try {
@@ -76,7 +76,10 @@ try {
             $any->closeCursor();
             $located->closeCursor();
         }
-        $body = ['latest' => $latest];
+        $setup = $db->query(
+            'SELECT device, setup AS step, setup_at AS at FROM senders WHERE setup IS NOT NULL ORDER BY device'
+        )->fetchAll();
+        $body = ['latest' => $latest, 'setup' => $setup];
     }
 } catch (Throwable $e) {
     error_log('ping: ' . $e->getMessage());

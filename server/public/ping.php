@@ -5,7 +5,6 @@ declare(strict_types=1);
 
 require __DIR__ . '/common.php';
 
-const MAX_BODY_BYTES = 8192;
 const MAX_CLOCK_AHEAD_SECS = 86400;
 
 function invalid(string $field): never
@@ -50,20 +49,15 @@ function flag(array $in, string $field): ?int
 }
 
 require_method('POST');
-require_token('token.sha256');
-
-$raw = (string) file_get_contents('php://input', false, null, 0, MAX_BODY_BYTES + 1);
-if (strlen($raw) > MAX_BODY_BYTES) {
-    respond(413, ['error' => 'body too large']);
-}
-$in = json_decode($raw, true, 4);
-if (!is_array($in) || array_is_list($in)) {
-    respond(400, ['error' => 'body must be a JSON object']);
-}
+$owner = require_sender();
+$in = json_body();
 
 $device = $in['device'] ?? null;
-if (!is_string($device) || !preg_match('/\A[a-z0-9-]{1,32}\z/', $device)) {
+if (!valid_device($device)) {
     invalid('device');
+}
+if ($owner !== null && $owner !== $device) {
+    respond(401, ['error' => 'this key belongs to another device']);
 }
 $id = $in['id'] ?? null;
 if (!is_string($id) || !preg_match('/\A[A-Za-z0-9-]{8,64}\z/', $id)) {
@@ -85,6 +79,7 @@ $plugged = flag($in, 'plugged');
 $moved = flag($in, 'moved');
 $unlocks = integer($in, 'unlocks', 0, 100000);
 $screenSecs = integer($in, 'screen_secs', 0, 7 * 86400);
+$version = integer($in, 'version', 1, PHP_INT_MAX);
 
 try {
     // A retry of a report that did arrive has the same id: stored once, still answered ok.
@@ -92,14 +87,17 @@ try {
     $insert = $db->prepare(
         'INSERT INTO reports
            (device, id, at, received_at, lat, lon, accuracy, battery, charging, steps,
-            plugged, moved, unlocks, screen_secs)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            plugged, moved, unlocks, screen_secs, version)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (device, id) DO NOTHING'
     );
     $insert->execute([
         $device, $id, $at, time(), $lat, $lon, $accuracy, $battery,
-        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs,
+        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs, $version,
     ]);
+    // It sends, so its setup is over.
+    $db->prepare('UPDATE senders SET setup = NULL, setup_at = NULL WHERE device = ? AND setup IS NOT NULL')
+        ->execute([$device]);
     delete_old_reports($db);
 } catch (Throwable $e) {
     error_log('ping: ' . $e->getMessage());

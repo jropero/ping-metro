@@ -1,5 +1,6 @@
 package uk.co.ekult.ping
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Not again when the screen turns.
+        if (savedInstanceState == null) openInvite(intent)
         // The app is always black, also when the phone uses the light theme.
         val bar = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(bar, bar)
@@ -34,6 +37,18 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openInvite(intent)
+    }
+
+    /** ping-metro://conectar?c=<code>&n=<name>, from instalar.html. */
+    private fun openInvite(intent: Intent) {
+        val link = intent.data?.takeIf { it.isHierarchical } ?: return
+        inviteOf(link.getQueryParameter("c"), link.getQueryParameter("n"), link.getQueryParameter("v"))
+            ?.let(Store.get(this)::invited)
+    }
 }
 
 @Composable
@@ -41,7 +56,8 @@ private fun PingScreen() {
     val context = LocalContext.current
     val store = remember { Store.get(context) }
     val state by store.state.collectAsStateWithLifecycle()
-    if (state.role == Role.VIEW) {
+    val invite = state.invite
+    if (invite == null && state.role == Role.VIEW) {
         ViewerScreen(store, state)
         return
     }
@@ -52,15 +68,21 @@ private fun PingScreen() {
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        if (invite != null) {
+            InviteScreen(store, invite)
+            return@Column
+        }
         when (state.role) {
             null -> {
+                // Android offers to open the app right after installing it, without the link.
+                Body("Si te han enviado un enlace, vuelve a esa página y toca «Conectar».", warning = true)
                 Title("¿Para qué es este móvil?")
                 BigButton("Enviar su ubicación") { store.setRole(Role.SEND) }
                 BigButton("Ver la ubicación de otro") { store.setRole(Role.VIEW) }
             }
             Role.SEND -> {
                 SenderScreen(store, state)
-                SmallButton("Cambiar a ver") { store.setRole(Role.VIEW) }
+                if (!state.sendOnly) SmallButton("Cambiar a ver") { store.setRole(Role.VIEW) }
             }
             Role.VIEW -> Unit
         }

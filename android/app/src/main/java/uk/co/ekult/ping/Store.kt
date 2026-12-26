@@ -27,6 +27,12 @@ data class PingState(
     val lastHadPosition: Boolean,
     val problem: String?,
     val pending: Int,
+    /** An installation link not answered yet. */
+    val invite: Invite?,
+    /** Set up by a link for sending only: the viewer is not offered. */
+    val sendOnly: Boolean,
+    /** Agreed to share; sending starts by itself once the permissions are given. */
+    val startWhenReady: Boolean,
 )
 
 /** Settings and last results, kept in SharedPreferences and shared by the service and the screen. */
@@ -41,6 +47,39 @@ class Store private constructor(context: Context) {
         putString("device", device)
         putString("token", token)
     }
+
+    /** Opening a link again after it worked just opens the app. */
+    fun invited(invite: Invite) {
+        if (invite.code == prefs.getString("claimedCode", null)) return
+        update {
+            // The same key on every try: the server may have stored it although its answer was lost.
+            if (invite.code != prefs.getString("inviteCode", null)) putString("inviteKey", newKey())
+            putString("inviteCode", invite.code)
+            putString("inviteName", invite.name)
+            putBoolean("inviteViewer", invite.viewer)
+        }
+    }
+
+    val inviteKey: String get() = prefs.getString("inviteKey", null).orEmpty()
+
+    fun dismissInvite() = update { forgetInvite() }
+
+    fun claimed(invite: Invite, device: String) {
+        // The new key only sends as [device].
+        if (device != state.value.device) queue.pending().forEach { it.delete() }
+        update {
+            putString("device", device)
+            putString("token", inviteKey)
+            putString("role", Role.SEND.name)
+            putString("claimedCode", invite.code)
+            putBoolean("sendOnly", !invite.viewer)
+            putBoolean("startWhenReady", true)
+            forgetInvite()
+        }
+    }
+
+    private fun android.content.SharedPreferences.Editor.forgetInvite() =
+        listOf("inviteCode", "inviteName", "inviteKey", "inviteViewer").forEach { remove(it) }
 
     fun setRole(role: Role) = update { putString("role", role.name) }
 
@@ -73,6 +112,7 @@ class Store private constructor(context: Context) {
 
     fun setEnabled(enabled: Boolean) = update {
         putBoolean("enabled", enabled)
+        remove("startWhenReady")
         if (!enabled) remove("problem")
     }
 
@@ -108,6 +148,13 @@ class Store private constructor(context: Context) {
         lastHadPosition = prefs.getBoolean("lastHadPosition", false),
         problem = prefs.getString("problem", null),
         pending = queue.size,
+        invite = inviteOf(
+            prefs.getString("inviteCode", null),
+            prefs.getString("inviteName", null),
+            if (prefs.getBoolean("inviteViewer", false)) "1" else null,
+        ),
+        sendOnly = prefs.getBoolean("sendOnly", false),
+        startWhenReady = prefs.getBoolean("startWhenReady", false),
     )
 
     companion object {

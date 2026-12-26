@@ -37,6 +37,7 @@ jobs:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           PING_TOKEN: ${{ secrets.PING_TOKEN }}
           PING_READ_TOKEN: ${{ secrets.PING_READ_TOKEN }}
+          PING_INVITE: ${{ secrets.PING_INVITE }}
           SSH_HOST_FP: ${{ vars.SSH_HOST_FP }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
         run: |
@@ -46,8 +47,9 @@ jobs:
             */public_html/ping) ;;
             *) echo "DEPLOY_PATH must end in /public_html/ping" >&2; exit 1 ;;
           esac
-          if [ "${#PING_TOKEN}" -lt 32 ]; then
-            echo "PING_TOKEN is missing or shorter than 32 characters" >&2
+          # Without it, only phones with their own key can send (see server/invite.sh).
+          if [ -n "$PING_TOKEN" ] && [ "${#PING_TOKEN}" -lt 32 ]; then
+            echo "PING_TOKEN is shorter than 32 characters" >&2
             exit 1
           fi
           if [ "${#PING_READ_TOKEN}" -lt 32 ] || [ "$PING_READ_TOKEN" = "$PING_TOKEN" ]; then
@@ -86,7 +88,13 @@ jobs:
           # ping-data is next to public_html and also holds the database: never --delete here.
           # Only the tokens' hashes are stored on the server.
           data="$(mktemp -d)"
-          printf '%s' "$PING_TOKEN" | sha256sum | cut -d' ' -f1 > "$data/token.sha256"
+          if [ -n "$PING_TOKEN" ]; then
+            printf '%s' "$PING_TOKEN" | sha256sum | cut -d' ' -f1 > "$data/token.sha256"
+          else
+            : > "$data/token.sha256"
+          fi
+          # Holds the hash of a one-time code, not the code.
+          [ -z "$PING_INVITE" ] || printf '%s' "$PING_INVITE" > "$data/invite.json"
           printf '%s' "$PING_READ_TOKEN" | sha256sum | cut -d' ' -f1 > "$data/read-token.sha256"
           site="$(dirname "$(dirname "$DEPLOY_PATH")")"
           rsync -rt --chmod=D700,F600 -e "$remote" "$data/" "$SSH_USER@$SSH_HOST:$site/ping-data/"
@@ -99,11 +107,15 @@ jobs:
         run: |
           set -euo pipefail
           check() {
+            want="$1"
+            shift
             got="$(curl -sS -m 20 --retry 3 -o /dev/null -w '%{http_code}' "$@")"
-            if [ "$got" != 401 ]; then
-              echo "Expected 401 without a token, got $got: ${*: -1}" >&2
+            if [ "$got" != "$want" ]; then
+              echo "Expected $want, got $got: ${*: -1}" >&2
               exit 1
             fi
           }
-          check -d '{}' https://ekult.co.uk/ping/ping.php
-          check https://ekult.co.uk/ping/reports.php
+          check 401 -d '{}' https://ekult.co.uk/ping/ping.php
+          check 401 https://ekult.co.uk/ping/reports.php
+          check 400 -d '{}' https://ekult.co.uk/ping/claim.php
+          check 200 https://ekult.co.uk/ping/instalar.html
