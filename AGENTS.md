@@ -7,7 +7,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Rules (decided by the user)
 - **Nothing is kept longer than 7 days**, on the server or on the phones, not even summaries without positions.
 - **Never record which apps she uses** or what she does in them: only unlocks, seconds in use, charger, movement and steps.
-- The sender always shows its notification. No hidden mode.
+- The sender always shows its notification. No hidden mode: while notifications are off (the app or its channel) it records and sends nothing, and resumes by itself when they are back.
 - Two tokens: `PING_TOKEN` can only send, `PING_READ_TOKEN` can only read. The Samsung never gets the reading one.
 - No beacons or other hardware, so no room detection.
 - Never log or print positions or tokens (logcat, CI output, error messages). `device-dumps/` must stay free of serials and SIM numbers.
@@ -22,6 +22,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read). A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
   - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`.
+  - Both roles: `Notices` (channels, whether notifications can be seen).
   - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
   - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
   - Look: Windows Phone "Metro", always black. `Metro` (colours, Selawik font, tiles, tilt, app bar), `Pivot` (endless swipe between pages), `Ui` (text and buttons, also used by the sender). Reference: `docs/metro-ui.md` in the sibling project basel-transit.
@@ -36,6 +37,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - GPS only runs when the phone moved or walked, once more after it stops, and hourly (`FixPolicy`). In between, reports **repeat the last position** as current: `position=same` in the log.
 - Phone makers' battery managers stop the app even with Android's battery exemption: on the moto, `com.motorola.batterycare` warned about Ping and it was killed ("Foreground kill", 2026-12-25 08:07). The next alarm or opening the app brings it back.
 - The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. With the screen off its background scan does not find the home network (also seen by turning Wi-Fi off and on). Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
+- With a VPN on (the user's `uk.co.ekult.monitor` on the moto), the app only sees the VPN: Wi-Fi drops are not in the log and waiting reports go with the next report, not on reconnection.
 - Use `plugged`, not `charging`: the latter turns false on the charger once the battery is full.
 - Pushing changes to `server/**` or `deploy.yml` on `main` **deploys to the live server**.
 - Deploy the server before an app that sends new fields: `ping.php` ignores the ones it doesn't know, so they would be lost.
@@ -49,7 +51,8 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 
 ## Status (2026-12-24)
 - Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.
-- Pending: overnight test; install and test on the Samsung; after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
+- Overnight test passed on the moto (2026-12-26): no report lost, longest gap 9 min.
+- Pending: install and test on the Samsung; after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
 - Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
 - Not checked: whether the hosting company keeps access logs (IP, times, and the device and dates in `reports.php`'s query) or backups of the database for more than 7 days.
 - `PING_TOKEN` was shared in a chat: change it before the Samsung goes into use.

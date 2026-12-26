@@ -52,7 +52,7 @@ class AlertsTest {
     @Test
     fun `texts`() {
         assertEquals(
-            "El móvil no envía datos desde hace 25 min. Puede estar apagado o sin conexión.",
+            "El móvil no envía datos desde hace 25 min. Puede estar apagado, sin conexión o con las notificaciones de Ping desactivadas.",
             alertText(Alert.SILENT, phone(ago = 1500), now),
         )
         assertEquals(

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
@@ -139,6 +140,7 @@ fun ViewerScreen(store: Store, state: PingState) {
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         LoadingDots(loading)
+        NotificationsOff(state)
         data?.let { Devices(it.latest.latest, item) { device -> chosen = device } }
         Box(Modifier.weight(1f)) {
             Pivot(pivot, PAGES, Modifier.fillMaxSize()) { page ->
@@ -188,6 +190,31 @@ fun ViewerScreen(store: Store, state: PingState) {
     }
 }
 
+/** On every page: without notifications there are no alerts, and this phone does not send either. */
+@Composable
+private fun NotificationsOff(state: PingState) {
+    val context = LocalContext.current
+    var alerts by remember { mutableStateOf(true) }
+    var sender by remember { mutableStateOf(true) }
+    LifecycleResumeEffect(Unit) {
+        alerts = context.canNotify(ALERT_CHANNEL)
+        sender = context.canNotify(SENDER_CHANNEL)
+        onPauseOrDispose { }
+    }
+    val lost = listOfNotNull(
+        "No verás ningún aviso.".takeIf { !alerts && state.watched != null },
+        "Este móvil no envía su ubicación.".takeIf { !sender && state.enabled },
+    )
+    if (lost.isEmpty()) return
+    Tile(
+        "notificaciones", "desactivadas",
+        Modifier.padding(GUTTER, 12.dp).fillMaxWidth()
+            .tap(label = "Activar las notificaciones") { context.openNotificationSettings() },
+        Metro.Amber, Color.Black,
+        detail = (lost + "Toca para activarlas.").joinToString(" "),
+    )
+}
+
 /** Which phone is shown; with more than one, tapping a name changes to it. */
 @Composable
 private fun Devices(items: List<DeviceLatest>, shown: DeviceLatest?, onPick: (String) -> Unit) {
@@ -232,7 +259,7 @@ private fun NowPane(
         )
         Alert.SILENT in alerts -> Tile(
             "último aviso", ago, wide, Metro.Red, large = true,
-            detail = "El móvil puede estar apagado o sin conexión.",
+            detail = "El móvil puede estar apagado, sin conexión o con las notificaciones de Ping desactivadas.",
         )
         else -> Tile("último aviso", ago, wide, large = true)
     }

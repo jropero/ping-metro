@@ -34,7 +34,7 @@ fun alertsOf(item: DeviceLatest, now: Long, home: Point?, before: Set<Alert>): S
 
 fun alertText(alert: Alert, item: DeviceLatest?, now: Long): String = when (alert) {
     Alert.SILENT -> "El móvil no envía datos desde ${agoText(now - (item?.report?.at ?: now))}. " +
-        "Puede estar apagado o sin conexión."
+        "Puede estar apagado, sin conexión o con las notificaciones de Ping desactivadas."
     Alert.LOW_BATTERY -> "Le queda un ${item?.report?.battery} % de batería y no está cargando."
     Alert.AWAY -> "El móvil está fuera de casa."
     Alert.CANNOT_CHECK -> "No se puede consultar el servidor. Ahora mismo no recibirás avisos."

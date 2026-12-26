@@ -37,7 +37,6 @@ private const val INTERVAL_MS = 5 * 60_000L
 private const val LOCATION_TIMEOUT_MS = 30_000L
 private const val LOCATION_MAX_AGE_MS = 60_000L
 private const val WAKE_LOCK_MS = 3 * 60_000L
-private const val CHANNEL = "ping"
 private const val NOTIFICATION_ID = 1
 
 /**
@@ -86,7 +85,7 @@ class PingService : Service() {
                 usable = network
                 val wifi = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                 Diary.note("network: ${if (wifi) "wifi" else "mobile or other"} works")
-                if (store.state.value.enabled && store.queue.size > 0) work("connection back") { sendQueued() }
+                if (store.state.value.enabled && store.queue.size > 0 && canNotify(SENDER_CHANNEL)) work("connection back") { sendQueued() }
             }
         }
 
@@ -108,6 +107,14 @@ class PingService : Service() {
             // Location permission revoked, or a background start the system refused.
             Diary.note("could not run in the foreground", e)
             store.failed("Android no deja funcionar a la app. Revisa los permisos.")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // Never hidden: without its notification nothing is recorded or sent. The next alarm looks again.
+        // After startForeground, which Android demands of every start.
+        if (!canNotify(SENDER_CHANNEL)) {
+            Diary.note("notifications off: not sending")
+            store.failed("Las notificaciones están desactivadas: no se envía nada.")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -222,12 +229,12 @@ class PingService : Service() {
 
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Ubicación compartida", NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(SENDER_CHANNEL, "Ubicación compartida", NotificationManager.IMPORTANCE_LOW),
         )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(this, CHANNEL)
+        return Notification.Builder(this, SENDER_CHANNEL)
             .setSmallIcon(R.drawable.ic_pin)
             .setContentTitle("Compartiendo tu ubicación")
             .setContentText("Se envía cada 5 minutos")

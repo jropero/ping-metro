@@ -13,7 +13,6 @@ import android.os.SystemClock
 import kotlin.concurrent.thread
 
 private const val CHECK_MS = 15 * 60_000L
-private const val CHANNEL = "alerts"
 
 /** On the viewer's phone: every 15 minutes, looks at the watched phone and notifies what is new. */
 class AlertReceiver : BroadcastReceiver() {
@@ -51,8 +50,10 @@ class AlertReceiver : BroadcastReceiver() {
         }
         // Turned off, or another phone chosen, while the server was answering.
         if (store.state.value.watched != watched) return
-        store.checked(alerts, reached = latest != null)
-        Diary.note("alert check: reached=${latest != null} alerts=$alerts")
+        // An alert nobody could see does not count as given: it comes once notifications are back on.
+        val visible = context.canNotify(ALERT_CHANNEL)
+        store.checked(if (visible) alerts else emptySet(), reached = latest != null)
+        Diary.note("alert check: reached=${latest != null} alerts=$alerts" + if (visible) "" else " notifications off")
 
         val manager = context.getSystemService(NotificationManager::class.java)
         (before - alerts).forEach { manager.cancel(it.notificationId) }
@@ -61,12 +62,12 @@ class AlertReceiver : BroadcastReceiver() {
 
     private fun notification(context: Context, device: String, text: String): Notification {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Avisos", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(ALERT_CHANNEL, "Avisos", NotificationManager.IMPORTANCE_HIGH),
         )
         val open = PendingIntent.getActivity(
             context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(context, CHANNEL)
+        return Notification.Builder(context, ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_pin)
             .setContentTitle(device)
             .setContentText(text)

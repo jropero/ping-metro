@@ -28,11 +28,20 @@ import kotlinx.coroutines.delay
 fun SenderScreen(store: Store, state: PingState) {
     val context = LocalContext.current
     var access by remember { mutableStateOf(context.readAccess()) }
+    var visible by remember { mutableStateOf(context.canNotify(SENDER_CHANNEL)) }
     LifecycleResumeEffect(Unit) {
         access = context.readAccess()
+        val before = visible
+        visible = context.canNotify(SENDER_CHANNEL)
+        if (visible && !before && store.state.value.enabled) PingService.start(context)
         onPauseOrDispose { }
     }
     when {
+        !visible && (state.enabled || access.complete) -> {
+            Title("No se envía nada")
+            Body("Las notificaciones de Ping están desactivadas. Actívalas para compartir la ubicación.", warning = true)
+            BigButton("Activar las notificaciones") { context.openNotificationSettings() }
+        }
         !access.complete -> AccessSteps(access) { access = context.readAccess() }
         state.enabled -> Running(
             state,
