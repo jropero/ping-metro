@@ -49,7 +49,7 @@ private const val STOP_MIN_SECS = 10 * 60L
 private const val MAX_ACCURACY_M = 100.0
 
 /** Before this hour, a trip to the bathroom is not getting up. */
-private const val MORNING_HOUR = 5
+const val MORNING_HOUR = 5
 private const val UP_STEPS = 20L
 
 /** [reports] oldest first, as reports.php returns them. */

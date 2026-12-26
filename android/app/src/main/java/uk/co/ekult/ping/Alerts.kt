@@ -1,7 +1,10 @@
 package uk.co.ekult.ping
 
 /** Something about the watched phone that is worth a notification. */
-enum class Alert { SILENT, LOW_BATTERY, AWAY, CANNOT_CHECK }
+enum class Alert { SILENT, LOW_BATTERY, AWAY, CANNOT_CHECK, NOT_USED_TODAY, IDLE }
+
+/** About her use of the phone (see Quiet.kt): never in the log, which goes to the server. */
+val USE_ALERTS = setOf(Alert.NOT_USED_TODAY, Alert.IDLE)
 
 private const val BATTERY_FINE = 25
 private const val AWAY_M = 200.0
@@ -38,4 +41,6 @@ fun alertText(alert: Alert, item: DeviceLatest?, now: Long): String = when (aler
     Alert.LOW_BATTERY -> "Le queda un ${item?.report?.battery} % de batería y no está cargando."
     Alert.AWAY -> "El móvil está fuera de casa."
     Alert.CANNOT_CHECK -> "No se puede consultar el servidor. Ahora mismo no recibirás avisos."
+    // Normally useAlertText, which knows since when.
+    Alert.NOT_USED_TODAY, Alert.IDLE -> "Hace tiempo que nadie usa ni mueve el móvil."
 }

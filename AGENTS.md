@@ -22,7 +22,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Layout
 - `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read), `claim.php` (one-time code → the phone's own key), `setup.php` (pending setup step), `log.php` (the app's log, read with `server/log.sh`), `instalar.html` (the page she opens). `server/invite.sh` makes the link and deploys. A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
-  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`.
+  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`, `Quiet` (nobody touches the phone: "not used today", "idle"; limits set in the app).
   - Both roles: `Notices` (channels, whether notifications can be seen).
   - Set up by link: `InviteScreen` (consent, then the key), `SenderScreen` (permissions; starts by itself).
   - Sender: `PingService` (one start = one report), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
@@ -51,7 +51,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Commands
 - `bash server/tests/smoke.sh`
 - `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`, then `adb install -r app/build/outputs/apk/debug/app-debug.apk` (sending resumes by itself).
-- `bash server/log.sh <device>` (asks for the reading token, so the user runs it): the log each phone sends hourly. Everything written with `Diary.note` ends up on the server.
+- `bash server/log.sh <device>` (asks for the reading token, so the user runs it): the log each phone sends hourly. Everything written with `Diary.note` ends up on the server, so the use alerts (`USE_ALERTS`) are left out of it.
 - `adb shell run-as uk.co.ekult.ping cat files/log.txt` (debug builds): the app's own log (`Diary`, 7 days): starts and how it last ended, network, reports, alert checks. Never put positions, tokens or her use of the phone in it. `adb logcat -s PingMetro` shows the same but only goes back an hour or two.
 
 ## Status (2026-12-26)
@@ -60,7 +60,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - Install by link rehearsed on the moto g50 (2026-12-26) with v0.3: page, consent, permissions, start, and the pending step shown on the g55.
 - Update by link from v0.3 to v0.4 keeps key and permissions, and sending resumes by itself; a second link replaces the key; the log is readable with `server/log.sh` (all on the g50, 2026-12-26).
 - The g55 still has a build signed with the PC's debug key and sends with `PING_TOKEN`. Before deleting that token, give it its own key: uninstall, `bash server/invite.sh moto-g55 <name> --viewer`, and type the reading token again.
-- Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
+- Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
 - Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
 - Not checked: whether the hosting company keeps access logs (IP, times, and the device and dates in `reports.php`'s query) or backups of the database for more than 7 days.
 - `PING_TOKEN` was shared in a chat: delete the secret and deploy once the g55 has its own key.

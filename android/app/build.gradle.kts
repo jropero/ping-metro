@@ -22,8 +22,8 @@ android {
         // Target phone: Android 14 (API 34). Development phone: Android 16 (API 36). Rehearsal phone: Android 12.
         minSdk = 31
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
 
     signingConfigs {

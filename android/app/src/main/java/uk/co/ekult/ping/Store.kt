@@ -33,6 +33,7 @@ data class PingState(
     val sendOnly: Boolean,
     /** Agreed to share; sending starts by itself once the permissions are given. */
     val startWhenReady: Boolean,
+    val useLimits: UseLimits,
 )
 
 /** Settings and last results, kept in SharedPreferences and shared by the service and the screen. */
@@ -88,7 +89,7 @@ class Store private constructor(context: Context) {
     /** Starts from nothing: what was wrong with another phone says nothing about this one. */
     fun watch(device: String?) = update {
         if (device == null) remove("watched") else putString("watched", device)
-        listOf("alerts", "homeLat", "homeLon").forEach { remove(it) }
+        listOf("alerts", "homeLat", "homeLon", "lastSign").forEach { remove(it) }
         putLong("lastCheckAt", System.currentTimeMillis())
     }
 
@@ -101,6 +102,17 @@ class Store private constructor(context: Context) {
     val activeAlerts: Set<Alert>
         get() = prefs.getStringSet("alerts", null).orEmpty()
             .mapNotNull { name -> Alert.entries.find { it.name == name } }.toSet()
+
+    /** Last time the watched phone was touched, Unix seconds. Nothing older than 7 days is kept. */
+    var lastSign: Long?
+        get() = prefs.getLong("lastSign", 0).takeIf { it > System.currentTimeMillis() / 1000 - KEEP_SECS }
+        set(at) = prefs.edit { if (at == null) remove("lastSign") else putLong("lastSign", at) }
+
+    fun setUseLimits(limits: UseLimits) = update {
+        putBoolean("useAlerts", limits.on)
+        putInt("useMorning", limits.morning)
+        putInt("useIdleHours", limits.idleHours)
+    }
 
     /** The last second of the log the server has. */
     var logSentUpTo: Long
@@ -160,6 +172,13 @@ class Store private constructor(context: Context) {
         ),
         sendOnly = prefs.getBoolean("sendOnly", false),
         startWhenReady = prefs.getBoolean("startWhenReady", false),
+        useLimits = UseLimits().let {
+            UseLimits(
+                prefs.getBoolean("useAlerts", it.on),
+                prefs.getInt("useMorning", it.morning),
+                prefs.getInt("useIdleHours", it.idleHours),
+            )
+        },
     )
 
     companion object {

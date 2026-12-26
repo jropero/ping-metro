@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -161,7 +164,7 @@ fun ViewerScreen(store: Store, state: PingState) {
                             item, now,
                             home = state.home.takeIf { state.watched == item.device },
                             before = if (state.watched == item.device) store.activeAlerts else emptySet(),
-                        ),
+                        ) + if (state.watched == item.device) store.activeAlerts intersect USE_ALERTS else emptySet(),
                         offline = problem != null,
                         onDay = {
                             epochDay = LocalDate.now().toEpochDay()
@@ -281,7 +284,7 @@ private fun NowPane(
         )
         PlaceTile(item, now, state, Alert.AWAY in alerts, half, onMap)
     }
-    TodayTile(today, now, wide.tap(label = "Ver el día", onClick = onDay))
+    TodayTile(today, now, alerts.any { it in USE_ALERTS }, wide.tap(label = "Ver el día", onClick = onDay))
 }
 
 @Composable
@@ -304,7 +307,7 @@ private fun PlaceTile(
 }
 
 @Composable
-private fun TodayTile(today: Day?, now: Long, modifier: Modifier) {
+private fun TodayTile(today: Day?, now: Long, quiet: Boolean, modifier: Modifier) {
     val activity = today?.activity
     if (activity == null) {
         Tile("uso del móvil hoy", if (today == null) "…" else "sin datos", modifier)
@@ -317,6 +320,7 @@ private fun TodayTile(today: Day?, now: Long, modifier: Modifier) {
     ).joinToString(" · ")
     Tile(
         "última vez que usó el móvil hoy", activity.lastUse?.let { agoText(now - it) } ?: "todavía no", modifier,
+        if (quiet) Metro.Red else Metro.Cobalt,
         detail = detail.ifEmpty { null },
     ) { HourBars(activity.hours) }
 }
@@ -349,18 +353,55 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
         }
     }
     if (!watched) {
-        Body("Recibirás un aviso si deja de enviar datos, si le queda poca batería o si sale de casa.")
+        Body("Recibirás un aviso si deja de enviar datos, si le queda poca batería, si sale de casa o si nadie lo usa durante mucho tiempo.")
         state.watched?.let { Body("Ahora los avisos son de $it. Al activarlos aquí, se quitan allí.", warning = true) }
         return@Pane
     }
     AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
     AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
     AlertRow("fuera de casa", if (state.home == null) "Falta decir dónde está su casa." else "Si el móvil sale de casa.", state.home == null)
+    val limits = state.useLimits
+    fun change(new: UseLimits) {
+        store.setUseLimits(new)
+        AlertReceiver.start(context)
+    }
+    MetroSwitch("avisarme si nadie usa el móvil", limits.on) { change(limits.copy(on = it)) }
+    if (limits.on) {
+        Stepper(
+            "sin usar por la mañana, a las", timeText(limits.morning),
+            less = (limits.morning - MORNING_STEP).takeIf { it in MORNING_CHOICES }?.let { { change(limits.copy(morning = it)) } },
+            more = (limits.morning + MORNING_STEP).takeIf { it in MORNING_CHOICES }?.let { { change(limits.copy(morning = it)) } },
+        )
+        Stepper(
+            "sin usar durante el día", "${limits.idleHours} horas",
+            less = (limits.idleHours - 1).takeIf { it in IDLE_CHOICES }?.let { { change(limits.copy(idleHours = it)) } },
+            more = (limits.idleHours + 1).takeIf { it in IDLE_CHOICES }?.let { { change(limits.copy(idleHours = it)) } },
+        )
+        Body("Cuenta como uso desbloquearlo, moverlo, andar con él o enchufarlo. Un aviso no significa que pase algo: puede no llevarlo encima.")
+    }
     item.report.version?.let { Body("Versión de Ping en ese móvil: $it") }
     item.position?.point()?.let { here ->
         SmallButton(if (state.home == null) "Su casa es la ubicación actual" else "Cambiar su casa a la actual") {
             store.setHome(here)
             AlertReceiver.start(context)
+        }
+    }
+}
+
+/** [less] and [more] are null at the ends. */
+@Composable
+private fun Stepper(name: String, value: String, less: (() -> Unit)?, more: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Metro.Muted, fontSize = 18.sp, lineHeight = 24.sp)
+            Text(value, fontSize = 28.sp, fontWeight = FontWeight.Light)
+        }
+        listOf(Triple("−", "menos", less), Triple("+", "más", more)).forEach { (sign, label, action) ->
+            Box(
+                Modifier.size(60.dp).alpha(if (action == null) 0.4f else 1f)
+                    .tap(action != null, label = label) { action?.invoke() }.border(2.dp, Color.White),
+                Alignment.Center,
+            ) { Text(sign, fontSize = 28.sp) }
         }
     }
 }
