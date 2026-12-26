@@ -58,6 +58,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.
 - Overnight test passed on the moto (2026-12-26): no report lost, longest gap 9 min.
 - Install by link rehearsed on the moto g50 (2026-12-26) with v0.3: page, consent, permissions, start, and the pending step shown on the g55.
+- Update by link from v0.3 to v0.4 keeps key and permissions, and sending resumes by itself; a second link replaces the key; the log is readable with `server/log.sh` (all on the g50, 2026-12-26).
 - The g55 still has a build signed with the PC's debug key and sends with `PING_TOKEN`. Before deleting that token, give it its own key: uninstall, `bash server/invite.sh moto-g55 <name> --viewer`, and type the reading token again.
 - Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, usual times and the activity alerts ("She's up", "Not up yet" by 10:30, "Not used for 5 h" in the daytime; limits editable in the app).
 - Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
