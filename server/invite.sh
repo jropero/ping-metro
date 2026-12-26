@@ -29,7 +29,14 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 [ "$run" != "$last" ] || { echo "The deploy did not start" >&2; exit 1; }
-gh run watch "$run" --exit-status > /dev/null || { echo "The deploy failed: gh run view $run" >&2; exit 1; }
+# The server's SSH port sometimes does not answer: try again with the same code.
+for try in 1 2 3; do
+  ! gh run watch "$run" --exit-status > /dev/null 2>&1 || break
+  [ "$try" != 3 ] || { echo "The deploy failed: gh run view $run" >&2; exit 1; }
+  echo "The deploy failed, trying again" >&2
+  gh run rerun "$run" --failed
+  sleep 5
+done
 
 echo "Valid until $(date -d "@$expires" '+%d/%m %H:%M'), for one phone:"
 echo "https://ekult.co.uk/ping/instalar.html#c=$code&n=$(jq -rn --arg n "$name" '$n | @uri')$viewer"
