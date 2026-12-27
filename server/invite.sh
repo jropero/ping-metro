@@ -16,7 +16,7 @@ viewer=
 [ "${3:-}" != --viewer ] || viewer='&v=1'
 
 code="$(openssl rand -hex 16)"
-expires=$(($(date +%s) + 48 * 3600))
+expires=$(($(date +%s) + 7 * 86400))
 jq -nc --arg code "$(printf '%s' "$code" | sha256sum | cut -d' ' -f1)" --arg device "$device" \
   --argjson expires "$expires" '{$code, $device, $expires}' | gh secret set PING_INVITE
 

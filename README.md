@@ -56,7 +56,7 @@ lines after a start, once an hour and when the connection returns. To read it:
 2. Publish the app: raise `versionCode` and `versionName`, then
    `cd android && ./gradlew assembleRelease`, copy the APK to `ping.apk` and
    `gh release create v<versionName> ping.apk`. The page always offers the latest release.
-3. `bash server/invite.sh <device> <name>` prints a link to send. It is valid for 48 hours and one phone.
+3. `bash server/invite.sh <device> <name>` prints a link to send. It is valid for 7 days and one phone.
 
 The page (`instalar.html`) installs the app and opens it with the one-time code. The app says what it
 shares and with whom; on yes, it makes its own key and registers it with the code (`claim.php`, which
