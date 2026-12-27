@@ -37,7 +37,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
 - The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
 - The unlock (`USER_PRESENT`) is sent by SystemUI: its receiver must be `RECEIVER_EXPORTED`, or it never arrives.
-- GPS only runs when the phone moved or walked, once more after it stops, and hourly (`FixPolicy`). In between, reports **repeat the last position** as current: `position=same` in the log.
+- GPS only runs when the phone travelled (significant motion) or walked, not for a tilt alone, once more after it stops, and hourly (`FixPolicy`). In between, reports **repeat the last position** as current: `position=same` in the log.
 - Phone makers' battery managers stop the app even with Android's battery exemption: on the moto, `com.motorola.batterycare` warned about Ping and it was killed ("Foreground kill", 2026-12-25 08:07). The next alarm or opening the app brings it back.
 - The moto loses its Wi-Fi address at times (`IP_CONFIGURATION_LOST`, 2026-12-24 17:27 and 2026-12-25 02:00) and only reconnects when the screen turns on. With the screen off its background scan does not find the home network (also seen by turning Wi-Fi off and on). Mobile data must be on for reports to keep going; waiting reports are sent as soon as a network works.
 - With a VPN on (the user's `uk.co.ekult.monitor` on the moto), the app only sees the VPN: Wi-Fi drops are not in the log and waiting reports go with the next report, not on reconnection.
@@ -61,6 +61,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - Update by link from v0.3 to v0.4 keeps key and permissions, and sending resumes by itself; a second link replaces the key; the log is readable with `server/log.sh` (all on the g50, 2026-12-26).
 - The g55 still has a build signed with the PC's debug key and sends with `PING_TOKEN`. Before deleting that token, give it its own key: uninstall, `bash server/invite.sh moto-g55 <name> --viewer`, and type the reading token again.
 - Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
+- Fewer GPS starts: a tilt alone no longer counts (2026-12-27, on the g55 since 14:45, not yet measured). To do after measuring it: none while on the same Wi-Fi. Plan in [IDEAS.md](IDEAS.md).
 - Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
 - Not checked: whether the hosting company keeps access logs (IP, times, and the device and dates in `reports.php`'s query) or backups of the database for more than 7 days.
 - `PING_TOKEN` was shared in a chat: delete the secret and deploy once the g55 has its own key.

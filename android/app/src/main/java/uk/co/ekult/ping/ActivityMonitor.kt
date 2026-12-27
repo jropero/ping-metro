@@ -17,7 +17,12 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 
-data class Seen(val steps: Long?, val moved: Boolean, val use: Use)
+/** [moved]: somebody at least touched the phone. [travelled]: it may be going somewhere, which a tilt does not tell. */
+data class Seen(val steps: Long?, val moved: Boolean, val travelled: Boolean, val use: Use) {
+    /** Whether the last position may be wrong now. Without the motion sensor, "not travelled" means nothing. */
+    fun mayBeElsewhere(lastSteps: Long?, noticesMovement: Boolean) =
+        travelled || steps != lastSteps || !noticesMovement
+}
 
 /** Watches for signs of life between reports, only with sensors that let the phone sleep. */
 class ActivityMonitor(private val context: Context) {
@@ -29,6 +34,9 @@ class ActivityMonitor(private val context: Context) {
 
     @Volatile
     private var moved = false
+
+    @Volatile
+    private var travelled = false
 
     /** Walking or driving away sets off this sensor; tilt alone could miss a smooth ride. */
     val noticesMovement = sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) != null
@@ -51,7 +59,10 @@ class ActivityMonitor(private val context: Context) {
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
     }
     private val motionListener = object : TriggerEventListener() {
-        override fun onTrigger(event: TriggerEvent) = movedBy("significant motion")
+        override fun onTrigger(event: TriggerEvent) {
+            travelled = true
+            movedBy("significant motion")
+        }
     }
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -86,8 +97,9 @@ class ActivityMonitor(private val context: Context) {
 
     /** What was seen since the last call. */
     fun take(): Seen {
-        val seen = Seen(steps, moved, use.take(SystemClock.elapsedRealtime()))
+        val seen = Seen(steps, moved, travelled, use.take(SystemClock.elapsedRealtime()))
         moved = false
+        travelled = false
         disarmMovement()
         armMovement()
         return seen

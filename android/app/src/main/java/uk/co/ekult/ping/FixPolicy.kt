@@ -8,7 +8,7 @@ private const val RETRY_SECS = 15 * 60L
 private const val GOOD_ACCURACY_M = 50f
 
 /**
- * Decides when to look for the position: always while the phone is moving, once more after it stops,
+ * Decides when to look for the position: always while the phone is going somewhere, once more after it stops,
  * then only once an hour in case the sensors missed something. Times are seconds since boot.
  */
 class FixPolicy {
@@ -19,9 +19,9 @@ class FixPolicy {
     var fix: Fix? = null
         private set
 
-    /** Call once per report. [moved] is about the time since the previous one. */
-    fun shouldLook(moved: Boolean, now: Long): Boolean {
-        still = if (moved) 0 else still + 1
+    /** Call once per report. [travelled] is about the time since the previous one. */
+    fun shouldLook(travelled: Boolean, now: Long): Boolean {
+        still = if (travelled) 0 else still + 1
         val last = lastTry
         if (last == null || still < 2) return true
         val accuracy = fix?.accuracy

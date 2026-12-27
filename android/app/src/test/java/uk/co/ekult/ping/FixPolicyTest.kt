@@ -1,7 +1,9 @@
 package uk.co.ekult.ping
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FixPolicyTest {
@@ -34,4 +36,18 @@ class FixPolicyTest {
     @Test
     fun `a vague position is tried again sooner`() =
         assertEquals(listOf(0, 15, 30), looks(until = 40, found = good.copy(accuracy = 300f)))
+
+    private fun seen(steps: Long? = 100, moved: Boolean = false, travelled: Boolean = false) =
+        Seen(steps, moved, travelled, Use(0, 0))
+
+    @Test
+    fun `only a tilt is no reason to look`() =
+        assertFalse(seen(moved = true).mayBeElsewhere(lastSteps = 100, noticesMovement = true))
+
+    @Test
+    fun `steps, travelling or no motion sensor are`() {
+        assertTrue(seen(steps = 101).mayBeElsewhere(lastSteps = 100, noticesMovement = true))
+        assertTrue(seen(moved = true, travelled = true).mayBeElsewhere(lastSteps = 100, noticesMovement = true))
+        assertTrue(seen().mayBeElsewhere(lastSteps = 100, noticesMovement = false))
+    }
 }

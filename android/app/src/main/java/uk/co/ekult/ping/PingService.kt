@@ -171,10 +171,8 @@ class PingService : Service() {
     private suspend fun report() {
         // Before looking for the position: moving during the search belongs to the next report.
         val seen = activity.take()
-        val walked = seen.steps != lastSteps
+        val look = fixes.shouldLook(seen.mayBeElsewhere(lastSteps, activity.noticesMovement), uptime())
         lastSteps = seen.steps
-        // Without the motion sensor, "not moved" means nothing.
-        val look = fixes.shouldLook(seen.moved || walked || !activity.noticesMovement, uptime())
         if (look) {
             val found = currentLocation()
             fixes.looked(
