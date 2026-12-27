@@ -110,4 +110,11 @@ class QuietTest {
         assertEquals(none, out(at(2, 22), at(2, 23)))
         assertEquals(stopped, out(at(2, 21), at(2, 23), before = stopped))
     }
+
+    @Test
+    fun `limits are kept`() {
+        val limits = UseLimits(on = false, morning = 600, idleHours = 2, stoppedOut = true)
+        assertEquals(limits, limitsOf(limitsText(limits)))
+        listOf(null, "", "true,1,2", "x,600,2,true").forEach { assertNull(limitsOf(it)) }
+    }
 }

@@ -13,6 +13,17 @@ data class UseLimits(
     val stoppedOut: Boolean = true,
 )
 
+fun limitsText(limits: UseLimits) =
+    listOf(limits.on, limits.morning, limits.idleHours, limits.stoppedOut).joinToString(",")
+
+fun limitsOf(text: String?): UseLimits? {
+    val parts = text.orEmpty().split(",").takeIf { it.size == 4 } ?: return null
+    return UseLimits(
+        parts[0].toBooleanStrictOrNull() ?: return null, parts[1].toIntOrNull() ?: return null,
+        parts[2].toIntOrNull() ?: return null, parts[3].toBooleanStrictOrNull() ?: return null,
+    )
+}
+
 val MORNING_CHOICES = 7 * 60..14 * 60
 const val MORNING_STEP = 30
 val IDLE_CHOICES = 2..12

@@ -66,6 +66,14 @@ class AlertsTest {
     }
 
     @Test
+    fun `homes are kept exactly`() {
+        val homes = listOf(Point(40.123456789, -3.7), Point(-1.0E-5, 0.0))
+        assertEquals(homes, homesOf(homesText(homes)))
+        assertEquals(homes.take(1), homesOf(homesText(homes.take(1))))
+        listOf(null, "", "null,null", "40.1", "a,b").forEach { assertEquals(emptyList<Point>(), homesOf(it)) }
+    }
+
+    @Test
     fun `a knock is notified once`() {
         val knock = Knock(100, 13600)
         assertEquals(true, isNewKnock(knock, notified = 0, seen = null))

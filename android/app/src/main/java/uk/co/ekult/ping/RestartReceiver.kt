@@ -17,7 +17,7 @@ class RestartReceiver : BroadcastReceiver() {
             intent.action != NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED
         ) return
         val state = Store.get(context).state.value
-        if (state.watched != null) AlertReceiver.start(context)
+        if (state.watched.isNotEmpty()) AlertReceiver.start(context)
         if (!state.enabled) return
         try {
             PingService.start(context)

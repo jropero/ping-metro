@@ -17,11 +17,11 @@ import kotlin.concurrent.thread
 private const val FIRST_LOOK_SECS = 86_400L
 private const val CHECK_MS = 15 * 60_000L
 
-/** On the viewer's phone: every 15 minutes, looks at the watched phone and notifies what is new. */
+/** On the viewer's phone: every 15 minutes, looks at the watched phones and notifies what is new. */
 class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val store = Store.get(context)
-        if (store.state.value.watched == null) return
+        if (store.state.value.watched.isEmpty()) return
         scheduleNext(context)
         val pending = goAsync()
         thread {
@@ -35,56 +35,75 @@ class AlertReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun check(context: Context, store: Store) {
+    private fun check(context: Context, store: Store) = synchronized(AlertReceiver) {
         val state = store.state.value
-        val watched = state.watched ?: return
-        val before = store.activeAlerts
         val answer = fetchLatest(state.readToken)
         val latest = (answer as? Fetched.Ok)?.data
-        val item = latest?.latest?.find { it.device == watched }
-        val now = latest?.now ?: (System.currentTimeMillis() / 1000)
-        val basic = item?.let { alertsOf(it, now, state.homes, before) }.orEmpty()
-        // While it is silent nothing new is known about its use.
-        val wanted = state.useLimits.on || state.useLimits.stoppedOut
-        val quiet = if (item == null || !wanted || Alert.SILENT in basic) null else quiet(store, state, watched, now)
-        val zone = ZoneId.systemDefault()
-        val alerts = when {
-            item != null -> basic + when {
-                !wanted -> emptySet()
-                quiet == null -> before intersect USE_ALERTS
-                else -> useAlertsOf(quiet, item.report.at, state.useLimits, before, zone, away = Alert.AWAY in basic)
-            }
-            // Everything it sent is older than 7 days and gone.
-            latest != null -> setOf(Alert.SILENT)
-            answer == Fetched.BadToken ||
-                System.currentTimeMillis() - store.lastCheckAt > CANNOT_CHECK_AFTER_MS -> before + Alert.CANNOT_CHECK
-            else -> before
-        }
-        // Turned off, or another phone chosen, while the server was answering.
-        if (store.state.value.watched != watched) return
-        if (quiet?.known == true) store.lastSign = quiet.since
         // An alert nobody could see does not count as given: it comes once notifications are back on.
         val visible = context.canNotify(ALERT_CHANNEL)
-        store.checked(if (visible) alerts else emptySet(), reached = latest != null)
-        Diary.note("alert check: reached=${latest != null} alerts=${alerts - USE_ALERTS}" + if (visible) "" else " notifications off")
+        if (latest != null) store.serverAnswered()
+        val cannot = latest == null && (store.cannotCheck || answer == Fetched.BadToken ||
+            System.currentTimeMillis() - store.lastCheckAt > CANNOT_CHECK_AFTER_MS)
+        val told = state.watched.sorted().map { device ->
+            val alerts = if (latest == null) store.activeAlerts(device) else checkOne(context, store, state, device, latest, visible)
+            "$device${alerts - USE_ALERTS}"
+        }
+        Diary.note("alert check: reached=${latest != null} alerts=$told" + if (visible) "" else " notifications off")
 
         val manager = context.getSystemService(NotificationManager::class.java)
-        (before - alerts).forEach { manager.cancel(it.notificationId) }
+        if (cannot && visible && !store.cannotCheck) {
+            manager.notify(CANNOT_ID, notification(context, "Ping", alertText(Alert.CANNOT_CHECK, null, 0)))
+        } else if (!cannot) {
+            manager.cancel(CANNOT_ID)
+        }
+        store.cannotCheck = cannot && visible
+    }
+
+    /** Notifies what is new about one phone and gives what is wrong with it. */
+    private fun checkOne(
+        context: Context, store: Store, state: PingState, device: String, latest: Latest, visible: Boolean,
+    ): Set<Alert> {
+        val before = store.activeAlerts(device)
+        val limits = state.useLimits[device] ?: UseLimits()
+        val item = latest.latest.find { it.device == device }
+        val now = latest.now
+        val zone = ZoneId.systemDefault()
+        val basic = item?.let { alertsOf(it, now, state.homes[device].orEmpty(), before) }.orEmpty()
+        // While it is silent nothing new is known about its use.
+        val wanted = limits.on || limits.stoppedOut
+        val quiet = if (item == null || !wanted || Alert.SILENT in basic) null else quiet(store, state, device, now)
+        val alerts = when {
+            // Everything it sent is older than 7 days and gone.
+            item == null -> setOf(Alert.SILENT)
+            !wanted -> basic
+            quiet == null -> basic + (before intersect USE_ALERTS)
+            else -> basic + useAlertsOf(quiet, item.report.at, limits, before, zone, away = Alert.AWAY in basic)
+        }
+        // Turned off while the server was answering.
+        if (device !in store.state.value.watched) return emptySet()
+        if (quiet?.known == true) store.setLastSign(device, quiet.since)
+        store.setActiveAlerts(device, if (visible) alerts else emptySet())
+
+        // The tag keeps the phones' notifications apart.
+        val manager = context.getSystemService(NotificationManager::class.java)
+        (before - alerts).forEach { manager.cancel(device, it.notificationId) }
+        if (!visible) return alerts
         (alerts - before).forEach {
             val text = if (quiet != null && it in USE_ALERTS) useAlertText(it, quiet, now, zone) else alertText(it, item, now)
-            manager.notify(it.notificationId, notification(context, watched, text))
+            manager.notify(device, it.notificationId, notification(context, device, text))
         }
         // Something that happened, not a state: told once. Never in the log.
         val knock = item?.knock
-        if (visible && knock != null && isNewKnock(knock, store.notifiedKnock, state.seenKnocks[watched])) {
-            store.notifiedKnock = knock.at
-            manager.notify(KNOCK_ID, notification(context, "$watched: golpe fuerte", knockText(knock, clock(knock.at))))
+        if (knock != null && isNewKnock(knock, store.notifiedKnock(device), state.seenKnocks[device])) {
+            store.setNotifiedKnock(device, knock.at)
+            manager.notify(device, KNOCK_ID, notification(context, "$device: golpe fuerte", knockText(knock, clock(knock.at))))
         }
+        return alerts
     }
 
     /** Asks only for what came after the last known sign, to use little data. */
     private fun quiet(store: Store, state: PingState, device: String, now: Long): Quiet? {
-        val last = store.lastSign
+        val last = store.lastSign(device)
         val answer = fetchHistory(state.readToken, device, last ?: (now - FIRST_LOOK_SECS), now + 1)
         return (answer as? Fetched.Ok)?.let { quietOf(it.data, last) }
     }
@@ -108,21 +127,25 @@ class AlertReceiver : BroadcastReceiver() {
 
     companion object {
         private const val KNOCK_ID = 200
+        private const val CANNOT_ID = 201
         private val Alert.notificationId get() = 100 + ordinal
 
         /** Checks now and every 15 minutes. */
         fun start(context: Context) = context.sendBroadcast(Intent(context, AlertReceiver::class.java))
 
-        fun stop(context: Context) {
-            context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
+        /** No more alerts about [device]; the checks go on if [others] are watched. */
+        fun stop(context: Context, device: String, others: Boolean) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            Alert.entries.forEach { manager.cancel(it.notificationId) }
-            manager.cancel(KNOCK_ID)
+            Alert.entries.forEach { manager.cancel(device, it.notificationId) }
+            manager.cancel(device, KNOCK_ID)
+            if (others) return
+            manager.cancel(CANNOT_ID)
+            context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
         }
 
         /** Dismissed in the app. */
-        fun cancelKnock(context: Context) =
-            context.getSystemService(NotificationManager::class.java).cancel(KNOCK_ID)
+        fun cancelKnock(context: Context, device: String) =
+            context.getSystemService(NotificationManager::class.java).cancel(device, KNOCK_ID)
 
         private fun alarm(context: Context) = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlertReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,

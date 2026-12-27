@@ -15,10 +15,10 @@ data class PingState(
     /** Which screen this phone shows; null until chosen. Sending does not depend on it. */
     val role: Role?,
     val readToken: String,
-    /** The phone this one gets alerts about. */
-    val watched: String?,
-    /** Where the watched phone lives. */
-    val homes: List<Point>,
+    /** The phones this one gets alerts about. */
+    val watched: Set<String>,
+    /** Where each phone lives. */
+    val homes: Map<String, List<Point>>,
     val enabled: Boolean,
     val device: String,
     val token: String,
@@ -33,7 +33,8 @@ data class PingState(
     val sendOnly: Boolean,
     /** Agreed to share; sending starts by itself once the permissions are given. */
     val startWhenReady: Boolean,
-    val useLimits: UseLimits,
+    /** By phone; the usual ones if missing. */
+    val useLimits: Map<String, UseLimits>,
     /** The last knock dismissed from the main page, by phone. */
     val seenKnocks: Map<String, Long>,
 )
@@ -42,6 +43,10 @@ data class PingState(
 class Store private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("ping", Context.MODE_PRIVATE)
     val queue = ReportQueue(File(context.filesDir, "queue"))
+
+    init {
+        moveOldSettings()
+    }
 
     private val mutableState = MutableStateFlow(read())
     val state: StateFlow<PingState> = mutableState.asStateFlow()
@@ -88,49 +93,41 @@ class Store private constructor(context: Context) {
 
     fun setReadToken(token: String) = update { putString("readToken", token) }
 
-    /** Starts from nothing: what was wrong with another phone says nothing about this one. */
-    fun watch(device: String?) = update {
-        if (device == null) remove("watched") else putString("watched", device)
-        listOf("alerts", "homeLat", "homeLon", "home2Lat", "home2Lon", "lastSign", "notifiedKnock").forEach { remove(it) }
-        putLong("lastCheckAt", System.currentTimeMillis())
-    }
-
-    /** As text: SharedPreferences has no Double, and Float is metres off. */
-    fun setHomes(homes: List<Point>) = update {
-        HOME_KEYS.forEachIndexed { i, (lat, lon) ->
-            val home = homes.getOrNull(i)
-            if (home == null) {
-                remove(lat)
-                remove(lon)
-            } else {
-                putString(lat, home.lat.toString())
-                putString(lon, home.lon.toString())
-            }
+    /** Starts from nothing: what was wrong before the alerts were off says nothing about now. */
+    fun watch(device: String, on: Boolean) = update {
+        val before = state.value.watched
+        putStringSet("watching", if (on) before + device else before - device)
+        listOf(ALERTS, LAST_SIGN, NOTIFIED_KNOCK).forEach { remove("$it$device") }
+        if (before.isEmpty()) {
+            putLong("lastCheckAt", System.currentTimeMillis())
+            remove("cannotCheck")
         }
     }
 
-    val activeAlerts: Set<Alert>
-        get() = prefs.getStringSet("alerts", null).orEmpty()
+    /** Each phone has its own, whether or not there are alerts about it. */
+    fun setHomes(device: String, homes: List<Point>) = update { putString("$HOMES$device", homesText(homes)) }
+
+    fun activeAlerts(device: String): Set<Alert> =
+        prefs.getStringSet("$ALERTS$device", null).orEmpty()
             .mapNotNull { name -> Alert.entries.find { it.name == name } }.toSet()
 
-    /** Last time the watched phone was touched, Unix seconds. Nothing older than 7 days is kept. */
-    var lastSign: Long?
-        get() = prefs.getLong("lastSign", 0).takeIf { it > System.currentTimeMillis() / 1000 - KEEP_SECS }
-        set(at) = prefs.edit { if (at == null) remove("lastSign") else putLong("lastSign", at) }
+    fun setActiveAlerts(device: String, alerts: Set<Alert>) =
+        update { putStringSet("$ALERTS$device", alerts.map { it.name }.toSet()) }
 
-    /** Time of the last knock of the watched phone that was notified. */
-    var notifiedKnock: Long
-        get() = prefs.getLong("notifiedKnock", 0)
-        set(at) = prefs.edit { putLong("notifiedKnock", at) }
+    /** Last time a phone was touched, Unix seconds. Nothing older than 7 days is kept. */
+    fun lastSign(device: String): Long? =
+        prefs.getLong("$LAST_SIGN$device", 0).takeIf { it > System.currentTimeMillis() / 1000 - KEEP_SECS }
+
+    fun setLastSign(device: String, at: Long) = prefs.edit { putLong("$LAST_SIGN$device", at) }
+
+    /** Time of the last knock of a phone that was notified. */
+    fun notifiedKnock(device: String): Long = prefs.getLong("$NOTIFIED_KNOCK$device", 0)
+
+    fun setNotifiedKnock(device: String, at: Long) = prefs.edit { putLong("$NOTIFIED_KNOCK$device", at) }
 
     fun knockSeen(device: String, knock: Knock) = update { putLong("$SEEN_KNOCK$device", knock.at) }
 
-    fun setUseLimits(limits: UseLimits) = update {
-        putBoolean("useAlerts", limits.on)
-        putInt("useMorning", limits.morning)
-        putInt("useIdleHours", limits.idleHours)
-        putBoolean("stoppedOut", limits.stoppedOut)
-    }
+    fun setUseLimits(device: String, limits: UseLimits) = update { putString("$LIMITS$device", limitsText(limits)) }
 
     /** The problem she was last told about, and when. */
     var lastHelp: Pair<String, Long>?
@@ -148,10 +145,12 @@ class Store private constructor(context: Context) {
     /** Last time the server answered an alert check, Unix milliseconds. */
     val lastCheckAt: Long get() = prefs.getLong("lastCheckAt", 0)
 
-    fun checked(alerts: Set<Alert>, reached: Boolean) = update {
-        putStringSet("alerts", alerts.map { it.name }.toSet())
-        if (reached) putLong("lastCheckAt", System.currentTimeMillis())
-    }
+    /** Told that the server does not answer. */
+    var cannotCheck: Boolean
+        get() = prefs.getBoolean("cannotCheck", false)
+        set(now) = prefs.edit { putBoolean("cannotCheck", now) }
+
+    fun serverAnswered() = prefs.edit { putLong("lastCheckAt", System.currentTimeMillis()) }
 
     fun setEnabled(enabled: Boolean) = update {
         putBoolean("enabled", enabled)
@@ -173,17 +172,46 @@ class Store private constructor(context: Context) {
         mutableState.value = read()
     }
 
-    private fun readHomes(): List<Point> = HOME_KEYS.mapNotNull { (latKey, lonKey) ->
-        val lat = prefs.getString(latKey, null)?.toDoubleOrNull()
-        val lon = prefs.getString(lonKey, null)?.toDoubleOrNull()
-        if (lat == null || lon == null) null else Point(lat, lon)
+    /** Until 0.9 only one phone could be watched, and homes and limits were its own. */
+    private fun moveOldSettings() {
+        val device = prefs.getString("watched", null)
+        val oldHomes = listOf("homeLat" to "homeLon", "home2Lat" to "home2Lon")
+        val old = oldHomes.flatMap { it.toList() } +
+            listOf("watched", "alerts", "lastSign", "notifiedKnock", "useAlerts", "useMorning", "useIdleHours", "stoppedOut")
+        if (old.none(prefs::contains)) return
+        prefs.edit {
+            if (device != null) {
+                putStringSet("watching", setOf(device))
+                val homes = oldHomes.mapNotNull { (lat, lon) ->
+                    homesOf("${prefs.getString(lat, null)},${prefs.getString(lon, null)}").firstOrNull()
+                }
+                if (homes.isNotEmpty()) putString("$HOMES$device", homesText(homes))
+                prefs.getStringSet("alerts", null)?.let { putStringSet("$ALERTS$device", it.toSet()) }
+                if (prefs.contains("lastSign")) putLong("$LAST_SIGN$device", prefs.getLong("lastSign", 0))
+                if (prefs.contains("notifiedKnock")) putLong("$NOTIFIED_KNOCK$device", prefs.getLong("notifiedKnock", 0))
+                val usual = UseLimits()
+                val limits = UseLimits(
+                    prefs.getBoolean("useAlerts", usual.on),
+                    prefs.getInt("useMorning", usual.morning),
+                    prefs.getInt("useIdleHours", usual.idleHours),
+                    prefs.getBoolean("stoppedOut", usual.stoppedOut),
+                )
+                if (limits != usual) putString("$LIMITS$device", limitsText(limits))
+            }
+            old.forEach { remove(it) }
+        }
     }
+
+    /** Every setting whose name starts with [prefix], by what follows it: the phone. */
+    private fun <T : Any> byDevice(prefix: String, read: (Any?) -> T?): Map<String, T> =
+        prefs.all.filterKeys { it.startsWith(prefix) }
+            .mapNotNull { (key, value) -> read(value)?.let { key.removePrefix(prefix) to it } }.toMap()
 
     private fun read() = PingState(
         role = Role.entries.find { it.name == prefs.getString("role", null) },
         readToken = prefs.getString("readToken", null).orEmpty(),
-        watched = prefs.getString("watched", null),
-        homes = readHomes(),
+        watched = prefs.getStringSet("watching", null).orEmpty().toSet(),
+        homes = byDevice(HOMES) { homesOf(it as? String) },
         enabled = prefs.getBoolean("enabled", false),
         device = prefs.getString("device", null).orEmpty(),
         token = prefs.getString("token", null).orEmpty(),
@@ -198,23 +226,18 @@ class Store private constructor(context: Context) {
         ),
         sendOnly = prefs.getBoolean("sendOnly", false),
         startWhenReady = prefs.getBoolean("startWhenReady", false),
-        seenKnocks = prefs.all.filterKeys { it.startsWith(SEEN_KNOCK) }
-            .mapNotNull { (key, at) -> (at as? Long)?.let { key.removePrefix(SEEN_KNOCK) to it } }.toMap(),
-        useLimits = UseLimits().let {
-            UseLimits(
-                prefs.getBoolean("useAlerts", it.on),
-                prefs.getInt("useMorning", it.morning),
-                prefs.getInt("useIdleHours", it.idleHours),
-                prefs.getBoolean("stoppedOut", it.stoppedOut),
-            )
-        },
+        seenKnocks = byDevice(SEEN_KNOCK) { it as? Long },
+        useLimits = byDevice(LIMITS) { limitsOf(it as? String) },
     )
 
     companion object {
         private const val SEEN_KNOCK = "seenKnock-"
 
-        /** The first one keeps the names it had when there was only one. */
-        private val HOME_KEYS = listOf("homeLat" to "homeLon", "home2Lat" to "home2Lon")
+        private const val HOMES = "homes-"
+        private const val LIMITS = "limits-"
+        private const val ALERTS = "alerts-"
+        private const val LAST_SIGN = "lastSign-"
+        private const val NOTIFIED_KNOCK = "notifiedKnock-"
 
         @Volatile
         private var instance: Store? = null

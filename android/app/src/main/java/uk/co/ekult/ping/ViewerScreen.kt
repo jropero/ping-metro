@@ -89,7 +89,7 @@ fun ViewerScreen(store: Store, state: PingState) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     fun pick(items: List<DeviceLatest>) =
-        items.find { it.device == chosen } ?: items.find { it.device == state.watched } ?: items.firstOrNull()
+        items.find { it.device == chosen } ?: items.find { it.device in state.watched } ?: items.firstOrNull()
 
     LaunchedEffect(refresh, state.readToken, chosen) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -162,13 +162,13 @@ fun ViewerScreen(store: Store, state: PingState) {
                         item, now, state, todayOfItem,
                         alerts = alertsOf(
                             item, now,
-                            homes = if (state.watched == item.device) state.homes else emptyList(),
-                            before = if (state.watched == item.device) store.activeAlerts else emptySet(),
-                        ) + if (state.watched == item.device) store.activeAlerts intersect USE_ALERTS else emptySet(),
+                            homes = state.homes[item.device].orEmpty(),
+                            before = store.activeAlerts(item.device),
+                        ) + (store.activeAlerts(item.device) intersect USE_ALERTS),
                         offline = problem != null,
                         onSeen = { knock ->
                             store.knockSeen(item.device, knock)
-                            if (state.watched == item.device) AlertReceiver.cancelKnock(context)
+                            AlertReceiver.cancelKnock(context, item.device)
                         },
                         onDay = {
                             epochDay = LocalDate.now().toEpochDay()
@@ -217,7 +217,7 @@ private fun NotificationsOff(state: PingState) {
         onPauseOrDispose { }
     }
     val lost = listOfNotNull(
-        "No verás ningún aviso.".takeIf { !alerts && state.watched != null },
+        "No verás ningún aviso.".takeIf { !alerts && state.watched.isNotEmpty() },
         "Este móvil no envía su ubicación.".takeIf { !sender && state.enabled },
     )
     if (lost.isEmpty()) return
@@ -304,6 +304,7 @@ private fun NowPane(
 private fun PlaceTile(
     item: DeviceLatest, now: Long, state: PingState, away: Boolean, modifier: Modifier, onMap: () -> Unit,
 ) {
+    val homes = state.homes[item.device].orEmpty()
     val position = item.position
     if (position?.point() == null) {
         Tile("ubicación", "sin datos", modifier, Metro.Steel)
@@ -313,10 +314,10 @@ private fun PlaceTile(
     val ago = agoText(now - position.at)
     val tapped = modifier.tap(label = "Ver en el mapa", onClick = onMap)
     when {
-        state.homes.isEmpty() || state.watched != item.device -> Tile("ubicación", ago, tapped, detail = margin.removePrefix(" · "))
+        homes.isEmpty() -> Tile("ubicación", ago, tapped, detail = margin.removePrefix(" · "))
         away -> Tile("el móvil está", "fuera de casa", tapped, Metro.Amber, Color.Black, detail = ago + margin)
         else -> {
-            val which = position.point()?.takeIf { state.homes.size > 1 }?.let { homeAt(state.homes, it) }
+            val which = position.point()?.takeIf { homes.size > 1 }?.let { homeAt(homes, it) }
             Tile("el móvil está", if (which == null) "en casa" else "en casa ${which + 1}", tapped, detail = ago + margin)
         }
     }
@@ -346,7 +347,7 @@ private fun TodayTile(today: Day?, now: Long, quiet: Boolean, modifier: Modifier
 private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pane {
     val context = LocalContext.current
     fun begin() {
-        store.watch(item.device)
+        store.watch(item.device, true)
         AlertReceiver.start(context)
         if (!context.readAccess().battery) context.askToIgnoreBatteryOptimizations()
     }
@@ -357,12 +358,12 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
             Toast.makeText(context, "Sin permiso de notificaciones no hay avisos", Toast.LENGTH_LONG).show()
         }
     }
-    val watched = state.watched == item.device
+    val watched = item.device in state.watched
     MetroSwitch("avisarme de este móvil", watched) { on ->
         when {
             !on -> {
-                store.watch(null)
-                AlertReceiver.stop(context)
+                store.watch(item.device, false)
+                AlertReceiver.stop(context, item.device, others = (state.watched - item.device).isNotEmpty())
             }
             context.has(POST_NOTIFICATIONS) -> begin()
             else -> request.launch(POST_NOTIFICATIONS)
@@ -370,16 +371,18 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
     }
     if (!watched) {
         Body("Recibirás un aviso si deja de enviar datos, si le queda poca batería, si sale de casa o si nadie lo usa durante mucho tiempo.")
-        state.watched?.let { Body("Ahora los avisos son de $it. Al activarlos aquí, se quitan allí.", warning = true) }
+        Body("Puedes activarlos para varios móviles a la vez.")
+        Homes(item, store, state)
         return@Pane
     }
+    val homeless = state.homes[item.device].isNullOrEmpty()
     AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
     AlertRow("golpe fuerte (en pruebas)", "Si recibe un golpe y después se queda quieto.")
     AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
-    AlertRow("fuera de casa", if (state.homes.isEmpty()) "Falta decir dónde está su casa." else "Si el móvil no está en ninguna de sus casas.", state.homes.isEmpty())
-    val limits = state.useLimits
+    AlertRow("fuera de casa", if (homeless) "Falta decir dónde está su casa." else "Si el móvil no está en ninguna de sus casas.", homeless)
+    val limits = state.useLimits[item.device] ?: UseLimits()
     fun change(new: UseLimits) {
-        store.setUseLimits(new)
+        store.setUseLimits(item.device, new)
         AlertReceiver.start(context)
     }
     MetroSwitch("avisarme si nadie usa el móvil", limits.on) { change(limits.copy(on = it)) }
@@ -399,30 +402,37 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
     MetroSwitch("avisarme si se queda parado fuera de casa (en pruebas)", limits.stoppedOut) { change(limits.copy(stoppedOut = it)) }
     if (limits.stoppedOut) {
         Body(
-            if (state.homes.isEmpty()) "Falta decir dónde está su casa."
+            if (homeless) "Falta decir dónde está su casa."
             else "Si está fuera y nadie usa ni mueve el móvil en $STOPPED_OUT_MINUTES minutos. También pasa en una cafetería o de visita.",
-            warning = state.homes.isEmpty(),
+            warning = homeless,
         )
     }
     item.report.version?.let { Body("Versión de Ping en ese móvil: $it") }
+    Homes(item, store, state)
+}
+
+/** Each phone has its own homes, added while it is there. */
+@Composable
+private fun Homes(item: DeviceLatest, store: Store, state: PingState) {
+    val context = LocalContext.current
+    val homes = state.homes[item.device].orEmpty()
     val here = item.position?.point()
-    fun setHomes(homes: List<Point>) {
-        store.setHomes(homes)
-        AlertReceiver.start(context)
+    val at = here?.let { homeAt(homes, it) }
+    fun set(new: List<Point>) {
+        store.setHomes(item.device, new)
+        if (item.device in state.watched) AlertReceiver.start(context)
     }
-    val at = here?.let { homeAt(state.homes, it) }
-    state.homes.forEachIndexed { i, home ->
+    homes.forEachIndexed { i, home ->
         AlertRow("casa ${i + 1}", if (at == i) "El móvil está aquí ahora." else "El móvil no está aquí ahora.")
-        SmallButton("Quitar la casa ${i + 1}") { setHomes(state.homes - home) }
+        SmallButton("Quitar la casa ${i + 1}") { set(homes - home) }
     }
-    if (state.homes.size < MAX_HOMES) {
-        when {
-            here == null -> Body("Para añadir una casa hace falta una ubicación del móvil.")
-            // The same place twice would be no second home.
-            at != null -> Body("Para añadir otra casa, hazlo cuando el móvil esté allí.")
-            else -> SmallButton(if (state.homes.isEmpty()) "Su casa es la ubicación actual" else "Añadir la ubicación actual como casa 2") {
-                setHomes(state.homes + here)
-            }
+    if (homes.size >= MAX_HOMES) return
+    when {
+        here == null -> Body("Para añadir una casa hace falta una ubicación del móvil.")
+        // The same place twice would be no second home.
+        at != null -> Body("Para añadir otra casa, hazlo cuando el móvil esté allí.")
+        else -> SmallButton(if (homes.isEmpty()) "Su casa es la ubicación actual" else "Añadir la ubicación actual como casa 2") {
+            set(homes + here)
         }
     }
 }

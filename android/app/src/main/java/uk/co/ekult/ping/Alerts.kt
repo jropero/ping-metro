@@ -1,6 +1,6 @@
 package uk.co.ekult.ping
 
-/** Something about the watched phone that is worth a notification. */
+/** Something about a watched phone that is worth a notification. */
 enum class Alert { SILENT, LOW_BATTERY, AWAY, CANNOT_CHECK, NOT_USED_TODAY, IDLE, STOPPED_OUT }
 
 /** About her use of the phone (see Quiet.kt): never in the log, which goes to the server. */
@@ -44,6 +44,14 @@ fun knockText(knock: Knock, time: String) = "A las $time, y después quieto (${s
 /** One notification per knock, and none for one already dismissed in the app. */
 fun isNewKnock(knock: Knock?, notified: Long, seen: Long?): Boolean =
     knock != null && knock.at > maxOf(notified, seen ?: 0)
+
+/** How the homes of one phone are kept: SharedPreferences has no Double, and Float is metres off. */
+fun homesText(homes: List<Point>): String = homes.joinToString(";") { "${it.lat},${it.lon}" }
+
+fun homesOf(text: String?): List<Point> = text.orEmpty().split(";").mapNotNull { home ->
+    val (lat, lon) = home.split(",").map { it.toDoubleOrNull() }.takeIf { it.size == 2 } ?: return@mapNotNull null
+    if (lat == null || lon == null) null else Point(lat, lon)
+}
 
 /** Which home a position is at, or null. */
 fun homeAt(homes: List<Point>, at: Point): Int? =

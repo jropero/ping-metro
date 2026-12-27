@@ -24,7 +24,8 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
   - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`, `Quiet` (nobody touches the phone: "not used today", "idle", "stopped while out" (45 min, on trial); limits set in the app), `KnockDetector`.
   - Knocks (on trial, 2026-12-27): `KnockWatch` reads the accelerometer only while the phone is carried (steps, or a minute after significant motion). Over 3 g and then 20 s still goes out as `knock`/`knock_at` and shows on the viewer's day page, and as a red tile on «ahora» for 24 h or until dismissed; the viewer gets one notification for each (up to 15 min late). **Nothing is shown on her phone** (decided by the user: he asks her later; for emergencies she has other ways). It never goes in the log.
-  - Up to two homes (`MAX_HOMES`), set in the viewer when the phone is there.
+  - Up to two homes per phone (`MAX_HOMES`), set in the viewer when that phone is there; they stay when its alerts are turned off.
+  - The viewer can watch several phones at once (`PingState.watched`): homes, limits, alerts and notifications are all kept per phone (the user watches `a13` and his own for testing).
   - Both roles: `Notices` (channels, whether notifications can be seen).
   - Set up by link: `InviteScreen` (consent, then the key), `SenderScreen` (permissions; starts by itself).
   - Sender: `PingService` (reports), `ReportReceiver` (alarm every 5 min; starts the service only if it is not running, as every start posts the notification again), `HelpNotice` (asks her to fix permissions, location or battery limits), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
