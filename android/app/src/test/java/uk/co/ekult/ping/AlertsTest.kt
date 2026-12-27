@@ -66,6 +66,20 @@ class AlertsTest {
     }
 
     @Test
+    fun `a knock is notified once`() {
+        val knock = Knock(100, 13600)
+        assertEquals(true, isNewKnock(knock, notified = 0, seen = null))
+        assertEquals(false, isNewKnock(knock, notified = 100, seen = null))
+        assertEquals(false, isNewKnock(knock, notified = 0, seen = 100))
+        assertEquals(true, isNewKnock(knock, notified = 90, seen = 95))
+        assertEquals(false, isNewKnock(null, notified = 0, seen = null))
+        assertEquals(
+            "A las 18:19, y después quieto (13,6 g). Puede ser una caída, o que se haya caído el móvil. Pregúntale.",
+            knockText(knock, "18:19"),
+        )
+    }
+
+    @Test
     fun `texts`() {
         assertEquals(
             "El móvil no envía datos desde hace 25 min. Puede estar apagado, sin conexión o con las notificaciones de Ping desactivadas.",

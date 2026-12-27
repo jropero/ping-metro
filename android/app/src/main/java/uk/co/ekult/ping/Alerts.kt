@@ -37,6 +37,14 @@ fun alertsOf(item: DeviceLatest, now: Long, homes: List<Point>, before: Set<Aler
     }
 }
 
+/** [time]: of the knock, as text. */
+fun knockText(knock: Knock, time: String) = "A las $time, y después quieto (${strengthText(knock.mg)}). " +
+    "Puede ser una caída, o que se haya caído el móvil. Pregúntale."
+
+/** One notification per knock, and none for one already dismissed in the app. */
+fun isNewKnock(knock: Knock?, notified: Long, seen: Long?): Boolean =
+    knock != null && knock.at > maxOf(notified, seen ?: 0)
+
 /** Which home a position is at, or null. */
 fun homeAt(homes: List<Point>, at: Point): Int? =
     homes.indices.minByOrNull { metres(homes[it], at) }?.takeIf { metres(homes[it], at) <= AWAY_M }

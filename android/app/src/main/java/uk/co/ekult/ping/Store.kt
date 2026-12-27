@@ -91,7 +91,7 @@ class Store private constructor(context: Context) {
     /** Starts from nothing: what was wrong with another phone says nothing about this one. */
     fun watch(device: String?) = update {
         if (device == null) remove("watched") else putString("watched", device)
-        listOf("alerts", "homeLat", "homeLon", "home2Lat", "home2Lon", "lastSign").forEach { remove(it) }
+        listOf("alerts", "homeLat", "homeLon", "home2Lat", "home2Lon", "lastSign", "notifiedKnock").forEach { remove(it) }
         putLong("lastCheckAt", System.currentTimeMillis())
     }
 
@@ -117,6 +117,11 @@ class Store private constructor(context: Context) {
     var lastSign: Long?
         get() = prefs.getLong("lastSign", 0).takeIf { it > System.currentTimeMillis() / 1000 - KEEP_SECS }
         set(at) = prefs.edit { if (at == null) remove("lastSign") else putLong("lastSign", at) }
+
+    /** Time of the last knock of the watched phone that was notified. */
+    var notifiedKnock: Long
+        get() = prefs.getLong("notifiedKnock", 0)
+        set(at) = prefs.edit { putLong("notifiedKnock", at) }
 
     fun knockSeen(device: String, knock: Knock) = update { putLong("$SEEN_KNOCK$device", knock.at) }
 

@@ -166,7 +166,10 @@ fun ViewerScreen(store: Store, state: PingState) {
                             before = if (state.watched == item.device) store.activeAlerts else emptySet(),
                         ) + if (state.watched == item.device) store.activeAlerts intersect USE_ALERTS else emptySet(),
                         offline = problem != null,
-                        onSeen = { knock -> store.knockSeen(item.device, knock) },
+                        onSeen = { knock ->
+                            store.knockSeen(item.device, knock)
+                            if (state.watched == item.device) AlertReceiver.cancelKnock(context)
+                        },
                         onDay = {
                             epochDay = LocalDate.now().toEpochDay()
                             pivot.go(DAY_PAGE)
@@ -268,8 +271,7 @@ private fun NowPane(
     item.knock?.takeIf { it.at > (state.seenKnocks[item.device] ?: 0) }?.let { knock ->
         Tile(
             "golpe fuerte", agoText(now - knock.at), wide.tap(label = "Ver el día", onClick = onDay), Metro.Red, large = true,
-            detail = "A las ${clock(knock.at)}, y después quieto (${strengthText(knock.mg)}). " +
-                "Puede ser una caída, o que se haya caído el móvil. Pregúntale.",
+            detail = knockText(knock, clock(knock.at)),
         )
         SmallButton("Ya lo sé, quitar") { onSeen(knock) }
     }
@@ -372,6 +374,7 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
         return@Pane
     }
     AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
+    AlertRow("golpe fuerte (en pruebas)", "Si recibe un golpe y después se queda quieto.")
     AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
     AlertRow("fuera de casa", if (state.homes.isEmpty()) "Falta decir dónde está su casa." else "Si el móvil no está en ninguna de sus casas.", state.homes.isEmpty())
     val limits = state.useLimits

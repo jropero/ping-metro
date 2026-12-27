@@ -74,6 +74,12 @@ class AlertReceiver : BroadcastReceiver() {
             val text = if (quiet != null && it in USE_ALERTS) useAlertText(it, quiet, now, zone) else alertText(it, item, now)
             manager.notify(it.notificationId, notification(context, watched, text))
         }
+        // Something that happened, not a state: told once. Never in the log.
+        val knock = item?.knock
+        if (visible && knock != null && isNewKnock(knock, store.notifiedKnock, state.seenKnocks[watched])) {
+            store.notifiedKnock = knock.at
+            manager.notify(KNOCK_ID, notification(context, "$watched: golpe fuerte", knockText(knock, clock(knock.at))))
+        }
     }
 
     /** Asks only for what came after the last known sign, to use little data. */
@@ -83,7 +89,7 @@ class AlertReceiver : BroadcastReceiver() {
         return (answer as? Fetched.Ok)?.let { quietOf(it.data, last) }
     }
 
-    private fun notification(context: Context, device: String, text: String): Notification {
+    private fun notification(context: Context, title: String, text: String): Notification {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(ALERT_CHANNEL, "Avisos", NotificationManager.IMPORTANCE_HIGH),
         )
@@ -92,7 +98,7 @@ class AlertReceiver : BroadcastReceiver() {
         )
         return Notification.Builder(context, ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_pin)
-            .setContentTitle(device)
+            .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)
@@ -101,6 +107,7 @@ class AlertReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        private const val KNOCK_ID = 200
         private val Alert.notificationId get() = 100 + ordinal
 
         /** Checks now and every 15 minutes. */
@@ -110,7 +117,12 @@ class AlertReceiver : BroadcastReceiver() {
             context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
             val manager = context.getSystemService(NotificationManager::class.java)
             Alert.entries.forEach { manager.cancel(it.notificationId) }
+            manager.cancel(KNOCK_ID)
         }
+
+        /** Dismissed in the app. */
+        fun cancelKnock(context: Context) =
+            context.getSystemService(NotificationManager::class.java).cancel(KNOCK_ID)
 
         private fun alarm(context: Context) = PendingIntent.getBroadcast(
             context, 0, Intent(context, AlertReceiver::class.java), PendingIntent.FLAG_IMMUTABLE,
