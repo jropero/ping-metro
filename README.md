@@ -98,6 +98,11 @@ Otro móvil que reciba no necesita invitación: se abre `https://ekult.co.uk/pin
 toca «Instalar» (no «Conectar»), se abre la app, se elige «Ver la ubicación de otro» y se escribe
 `PING_READ_TOKEN`.
 
+`PING_READ_TOKEN` enseña todos los móviles. Para que otra persona vea solo uno,
+`bash server/guest.sh <device>` crea una clave de invitado, que se escribe en el mismo sitio. No ve los
+demás móviles ni el registro. Solo hay una: crear otra anula la anterior, y
+`bash server/guest.sh --cancel` la quita.
+
 Para anular la clave de un móvil, se crea un enlace nuevo para el mismo `device` y se usa.
 
 ## Pruebas
@@ -112,7 +117,8 @@ App: `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`.
 `server/`, o a mano con `gh workflow run deploy.yml`.
 
 - Secretos: `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`, `PING_READ_TOKEN`, `PING_TOKEN` (opcional:
-  sin él solo pueden enviar los móviles con clave propia), `PING_INVITE` (lo escribe `server/invite.sh`)
+  sin él solo pueden enviar los móviles con clave propia), `PING_INVITE` (lo escribe `server/invite.sh`),
+  `PING_GUEST` (opcional, lo escribe `server/guest.sh`)
 - Variables: `SSH_HOST_FP`, `DEPLOY_PATH` (tiene que acabar en `/public_html/ping`; el despliegue borra
   cualquier otra cosa que haya en esa carpeta)
 

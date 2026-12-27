@@ -1,5 +1,5 @@
 <?php
-// Reads reports back: GET, header "X-Ping-Token: <PING_READ_TOKEN>". See README.md.
+// Reads reports back: GET, header "X-Ping-Token: <PING_READ_TOKEN or guest key>". See README.md.
 // Also deletes old ones: called once a day (cleanup.yml) in case the phone goes silent.
 declare(strict_types=1);
 
@@ -30,13 +30,16 @@ function report(array $row): array
 }
 
 require_method('GET');
-require_token('read-token.sha256');
+$only = require_reader();
 
 $history = $_GET !== [];
 if ($history) {
     $device = $_GET['device'] ?? null;
     if (!valid_device($device)) {
         respond(400, ['error' => 'invalid device']);
+    }
+    if ($only !== null && $device !== $only) {
+        respond(403, ['error' => 'this key cannot read that device']);
     }
     $from = seconds('from');
     $to = seconds('to');
@@ -70,6 +73,9 @@ try {
         );
         $latest = [];
         foreach ($db->query('SELECT DISTINCT device FROM reports ORDER BY device')->fetchAll() as $row) {
+            if ($only !== null && $row['device'] !== $only) {
+                continue;
+            }
             $any->execute([$row['device']]);
             $located->execute([$row['device']]);
             $position = $located->fetch();
@@ -87,6 +93,9 @@ try {
         $setup = $db->query(
             'SELECT device, setup AS step, setup_at AS at FROM senders WHERE setup IS NOT NULL ORDER BY device'
         )->fetchAll();
+        if ($only !== null) {
+            $setup = array_values(array_filter($setup, fn(array $row): bool => $row['device'] === $only));
+        }
         $body = ['latest' => $latest, 'setup' => $setup];
     }
 } catch (Throwable $e) {

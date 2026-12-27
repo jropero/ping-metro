@@ -38,6 +38,7 @@ jobs:
           PING_TOKEN: ${{ secrets.PING_TOKEN }}
           PING_READ_TOKEN: ${{ secrets.PING_READ_TOKEN }}
           PING_INVITE: ${{ secrets.PING_INVITE }}
+          PING_GUEST: ${{ secrets.PING_GUEST }}
           SSH_HOST_FP: ${{ vars.SSH_HOST_FP }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
         run: |
@@ -95,6 +96,8 @@ jobs:
           fi
           # Holds the hash of a one-time code, not the code.
           [ -z "$PING_INVITE" ] || printf '%s' "$PING_INVITE" > "$data/invite.json"
+          # Also a hash. Empty cancels the guest key.
+          printf '%s' "$PING_GUEST" > "$data/guest.json"
           printf '%s' "$PING_READ_TOKEN" | sha256sum | cut -d' ' -f1 > "$data/read-token.sha256"
           site="$(dirname "$(dirname "$DEPLOY_PATH")")"
           rsync -rt --chmod=D700,F600 -e "$remote" "$data/" "$SSH_USER@$SSH_HOST:$site/ping-data/"

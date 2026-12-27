@@ -136,6 +136,30 @@ query "UPDATE reports SET knock_at = $((now - 90000)) WHERE knock IS NOT NULL RE
 get 'latest with an old knock' 200
 same 'latest: no knock after a day' "$(jq -c '.latest[0].knock' "$site/out")" null
 
+# Guest key: one phone only.
+printf '{"key":"%s","device":"a13"}' "$(printf guest | sha256sum | cut -d' ' -f1)" > "$site/ping-data/guest.json"
+guest() { expect "$1" "$2" -H 'X-Ping-Token: guest' -G "${@:3}"; }
+query "INSERT INTO reports (device, id, at, received_at) VALUES ('other', 'guest-test', $now, $now) RETURNING 1" > /dev/null
+query "INSERT INTO senders VALUES ('other', 'x', 'x', 'location', $now) RETURNING 1" > /dev/null
+get 'reader: latest' 200
+same 'reader: sees both' "$(jq -c '[[.latest[].device], [.setup[].device]]' "$site/out")" '[["a13","other"],["other"]]'
+guest 'guest: latest' 200
+same 'guest: sees its phone only' "$(jq -c '[[.latest[].device], [.setup[].device]]' "$site/out")" '[["a13"],[]]'
+same 'guest: no trace of the other' "$(grep -c other "$site/out" || true)" 0
+guest 'guest: history' 200 -d device=a13 -d "from=$((now - 60))" -d "to=$((now + 60))"
+guest 'guest: history of another' 403 -d device=other -d "from=$((now - 60))" -d "to=$((now + 60))"
+expect 'guest: wrong key' 401 -H 'X-Ping-Token: guess'
+url="$send_url"
+expect 'guest: cannot send' 401 -H 'X-Ping-Token: guest' -d "{$base,\"id\":\"guest-send\"}"
+url="http://127.0.0.1:$port/ping/log.php"
+guest 'guest: no log' 401 -d device=a13
+url="$read_url"
+: > "$site/ping-data/guest.json"
+guest 'guest: cancelled' 401
+get 'reader: still works' 200
+query "DELETE FROM reports WHERE device = 'other' RETURNING 1" > /dev/null
+query "DELETE FROM senders WHERE device = 'other' RETURNING 1" > /dev/null
+
 # Invitations: one code, one phone, one key
 claim_url="http://127.0.0.1:$port/ping/claim.php"
 setup_url="http://127.0.0.1:$port/ping/setup.php"

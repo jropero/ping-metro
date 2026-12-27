@@ -6,6 +6,8 @@
 //   <site>/ping-data/token.sha256         SHA-256 of PING_TOKEN (sending, any device), written by the
 //                                         deploy; empty when only per-phone keys are in use
 //   <site>/ping-data/read-token.sha256    SHA-256 of PING_READ_TOKEN (reading), idem
+//   <site>/ping-data/guest.json          the reading key that shows one phone only, idem; empty when
+//                                         there is none (see server/guest.sh)
 //   <site>/ping-data/invite.json          the current invitation, idem (see claim.php)
 //   <site>/ping-data/ping.sqlite          reports and per-phone keys, created when first needed
 declare(strict_types=1);
@@ -104,6 +106,21 @@ function require_token(string $hashFile): void
     if (!hash_equals($expected, hash('sha256', $_SERVER['HTTP_X_PING_TOKEN'] ?? ''))) {
         respond(401, ['error' => 'bad token']);
     }
+}
+
+/** Null for PING_READ_TOKEN, which reads every phone, or the only device a guest key may read. */
+function require_reader(): ?string
+{
+    $file = DATA_DIR . '/guest.json';
+    $guest = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+    if (
+        is_array($guest) && is_string($guest['key'] ?? null) && valid_device($guest['device'] ?? null)
+        && hash_equals($guest['key'], hash('sha256', $_SERVER['HTTP_X_PING_TOKEN'] ?? ''))
+    ) {
+        return $guest['device'];
+    }
+    require_token('read-token.sha256');
+    return null;
 }
 
 /** Opens the database, creating it or adding the columns an older version lacks. */
