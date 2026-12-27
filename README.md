@@ -24,6 +24,7 @@ The key is the phone's own (see Installing), valid only for its `device`, or the
 | `unlocks` | no | times unlocked since the previous report |
 | `screen_secs` | no | seconds in use (screen on and unlocked) since the previous report |
 | `version` | no | version code of the app |
+| `knock`, `knock_at` | no | hard knock followed by stillness (on trial): peak in thousandths of g, and when; both or neither |
 
 `200` means stored (`duplicate: true` if it already was). `400`, `401` and `413` will not succeed on
 a retry; `500` and `503` may.

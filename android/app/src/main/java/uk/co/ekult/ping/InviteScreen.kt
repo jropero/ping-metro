@@ -18,7 +18,7 @@ fun InviteScreen(store: Store, invite: Invite) {
     val scope = rememberCoroutineScope()
     Title("Compartir con ${invite.name}")
     Body("${invite.name} podrá ver:")
-    Body("• dónde está este móvil\n• la batería y si está enchufado\n• los pasos y si el móvil se mueve\n• a qué horas usas el móvil, pero no qué haces en él\n• datos técnicos de Ping, para arreglar fallos")
+    Body("• dónde está este móvil\n• la batería y si está enchufado\n• los pasos, y si el móvil se mueve o recibe un golpe fuerte\n• a qué horas usas el móvil, pero no qué haces en él\n• datos técnicos de Ping, para arreglar fallos")
     Body("Los datos se borran a los 7 días. Verás una notificación, que puedes quitar. Para dejar de compartir, abre Ping y toca «Parar».")
     problem?.let { Body(it, warning = true) }
     BigButton(if (busy) "Conectando…" else "Sí, compartir", enabled = !busy) {

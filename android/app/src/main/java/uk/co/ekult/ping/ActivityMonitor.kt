@@ -18,14 +18,14 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 
 /** [moved]: somebody at least touched the phone. [travelled]: it may be going somewhere, which a tilt does not tell. */
-data class Seen(val steps: Long?, val moved: Boolean, val travelled: Boolean, val use: Use) {
+data class Seen(val steps: Long?, val moved: Boolean, val travelled: Boolean, val use: Use, val knock: Knock? = null) {
     /** Whether the last position may be wrong now. Without the motion sensor, "not travelled" means nothing. */
     fun mayBeElsewhere(lastSteps: Long?, noticesMovement: Boolean) =
         travelled || steps != lastSteps || !noticesMovement
 }
 
 /** Watches for signs of life between reports, only with sensors that let the phone sleep. */
-class ActivityMonitor(private val context: Context) {
+class ActivityMonitor(private val context: Context, onKnock: () -> Unit) {
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val use = UseCounter()
 
@@ -38,12 +38,29 @@ class ActivityMonitor(private val context: Context) {
     @Volatile
     private var travelled = false
 
+    /** The hardest since the last report. */
+    @Volatile
+    private var knock: Knock? = null
+
+    private val knocks = KnockWatch(
+        context,
+        onKnock = {
+            if (it.mg >= (knock?.mg ?: 0)) knock = it
+            onKnock()
+        },
+        // Walking again must wake the phone, without waiting for the next report.
+        onEnd = { walked -> if (walked) armMotion() },
+    )
+
     /** Walking or driving away sets off this sensor; tilt alone could miss a smooth ride. */
     val noticesMovement = sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION) != null
 
     private val stepListener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
-            steps = event.values[0].toLong()
+            val now = event.values[0].toLong()
+            // The first value is only the count so far.
+            if (steps != null && steps != now) knocks.step()
+            steps = now
         }
 
         override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
@@ -61,6 +78,7 @@ class ActivityMonitor(private val context: Context) {
     private val motionListener = object : TriggerEventListener() {
         override fun onTrigger(event: TriggerEvent) {
             travelled = true
+            knocks.motion()
             movedBy("significant motion")
         }
     }
@@ -91,13 +109,15 @@ class ActivityMonitor(private val context: Context) {
 
     fun stop() {
         context.unregisterReceiver(screenReceiver)
+        knocks.stop()
         sensors.unregisterListener(stepListener)
         disarmMovement()
     }
 
     /** What was seen since the last call. */
     fun take(): Seen {
-        val seen = Seen(steps, moved, travelled, use.take(SystemClock.elapsedRealtime()))
+        val seen = Seen(steps, moved, travelled, use.take(SystemClock.elapsedRealtime()), knock)
+        knock = null
         moved = false
         travelled = false
         disarmMovement()
@@ -112,6 +132,10 @@ class ActivityMonitor(private val context: Context) {
 
     private fun armMovement() {
         listen(tiltListener, TYPE_TILT_DETECTOR)
+        armMotion()
+    }
+
+    private fun armMotion() {
         sensors.getDefaultSensor(Sensor.TYPE_SIGNIFICANT_MOTION)?.let {
             sensors.requestTriggerSensor(motionListener, it)
         }

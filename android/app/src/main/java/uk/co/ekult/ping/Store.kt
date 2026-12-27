@@ -18,7 +18,7 @@ data class PingState(
     /** The phone this one gets alerts about. */
     val watched: String?,
     /** Where the watched phone lives. */
-    val home: Point?,
+    val homes: List<Point>,
     val enabled: Boolean,
     val device: String,
     val token: String,
@@ -89,14 +89,22 @@ class Store private constructor(context: Context) {
     /** Starts from nothing: what was wrong with another phone says nothing about this one. */
     fun watch(device: String?) = update {
         if (device == null) remove("watched") else putString("watched", device)
-        listOf("alerts", "homeLat", "homeLon", "lastSign").forEach { remove(it) }
+        listOf("alerts", "homeLat", "homeLon", "home2Lat", "home2Lon", "lastSign").forEach { remove(it) }
         putLong("lastCheckAt", System.currentTimeMillis())
     }
 
     /** As text: SharedPreferences has no Double, and Float is metres off. */
-    fun setHome(home: Point) = update {
-        putString("homeLat", home.lat.toString())
-        putString("homeLon", home.lon.toString())
+    fun setHomes(homes: List<Point>) = update {
+        HOME_KEYS.forEachIndexed { i, (lat, lon) ->
+            val home = homes.getOrNull(i)
+            if (home == null) {
+                remove(lat)
+                remove(lon)
+            } else {
+                putString(lat, home.lat.toString())
+                putString(lon, home.lon.toString())
+            }
+        }
     }
 
     val activeAlerts: Set<Alert>
@@ -112,6 +120,7 @@ class Store private constructor(context: Context) {
         putBoolean("useAlerts", limits.on)
         putInt("useMorning", limits.morning)
         putInt("useIdleHours", limits.idleHours)
+        putBoolean("stoppedOut", limits.stoppedOut)
     }
 
     /** The problem she was last told about, and when. */
@@ -155,17 +164,17 @@ class Store private constructor(context: Context) {
         mutableState.value = read()
     }
 
-    private fun readHome(): Point? {
-        val lat = prefs.getString("homeLat", null)?.toDoubleOrNull() ?: return null
-        val lon = prefs.getString("homeLon", null)?.toDoubleOrNull() ?: return null
-        return Point(lat, lon)
+    private fun readHomes(): List<Point> = HOME_KEYS.mapNotNull { (latKey, lonKey) ->
+        val lat = prefs.getString(latKey, null)?.toDoubleOrNull()
+        val lon = prefs.getString(lonKey, null)?.toDoubleOrNull()
+        if (lat == null || lon == null) null else Point(lat, lon)
     }
 
     private fun read() = PingState(
         role = Role.entries.find { it.name == prefs.getString("role", null) },
         readToken = prefs.getString("readToken", null).orEmpty(),
         watched = prefs.getString("watched", null),
-        home = readHome(),
+        homes = readHomes(),
         enabled = prefs.getBoolean("enabled", false),
         device = prefs.getString("device", null).orEmpty(),
         token = prefs.getString("token", null).orEmpty(),
@@ -185,11 +194,15 @@ class Store private constructor(context: Context) {
                 prefs.getBoolean("useAlerts", it.on),
                 prefs.getInt("useMorning", it.morning),
                 prefs.getInt("useIdleHours", it.idleHours),
+                prefs.getBoolean("stoppedOut", it.stoppedOut),
             )
         },
     )
 
     companion object {
+        /** The first one keeps the names it had when there was only one. */
+        private val HOME_KEYS = listOf("homeLat" to "homeLon", "home2Lat" to "home2Lon")
+
         @Volatile
         private var instance: Store? = null
 

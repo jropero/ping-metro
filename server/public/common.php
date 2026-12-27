@@ -132,7 +132,7 @@ function database(): PDO
     )');
     $db->exec('CREATE INDEX IF NOT EXISTS reports_device_at ON reports (device, at)');
     $existing = array_column($db->query('PRAGMA table_info(reports)')->fetchAll(), 'name');
-    foreach (array_diff(['plugged', 'moved', 'unlocks', 'screen_secs', 'version'], $existing) as $column) {
+    foreach (array_diff(['plugged', 'moved', 'unlocks', 'screen_secs', 'version', 'knock', 'knock_at'], $existing) as $column) {
         $db->exec("ALTER TABLE reports ADD COLUMN $column INTEGER");
     }
     // One key per phone. code_hash is the invitation it came from, which cannot be used again.

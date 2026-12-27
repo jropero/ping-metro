@@ -71,7 +71,7 @@ class PingService : Service() {
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:report")
             .apply { setReferenceCounted(false) }
-        activity = ActivityMonitor(this).also { it.start() }
+        activity = ActivityMonitor(this, ::knocked).also { it.start() }
         // Until 0.5 the alarm started the service itself. It survives the update, and that start would
         // show a notification she had swiped away.
         getSystemService(AlarmManager::class.java).cancel(
@@ -141,6 +141,11 @@ class PingService : Service() {
         return true
     }
 
+    /** Told at once, to have the position of that moment; if a report is running, the next one tells it. */
+    private fun knocked() {
+        if (store.state.value.enabled && canNotify()) work("knock") { report() }
+    }
+
     /** One at a time: a report already running (button and alarm together) also sends the queue. */
     private fun work(name: String, block: suspend () -> Unit) {
         if (!reporting.tryLock()) return
@@ -200,6 +205,8 @@ class PingService : Service() {
                 unlocks = seen.use.unlocks,
                 screenSecs = seen.use.seconds,
                 version = packageManager.getPackageInfo(packageName, 0).longVersionCode,
+                knock = seen.knock?.mg,
+                knockAt = seen.knock?.at,
             ),
         )
         // Never log the position itself.

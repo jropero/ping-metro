@@ -22,7 +22,9 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 ## Layout
 - `server/public/`: `common.php` (tokens, database, deletion), `ping.php` (write), `reports.php` (read), `claim.php` (one-time code → the phone's own key), `setup.php` (pending setup step), `log.php` (the app's log, read with `server/log.sh`), `instalar.html` (the page she opens). `server/invite.sh` makes the link and deploys. A new column goes in `database()`'s upgrade list, both SQL column lists and the smoke test.
 - `android/`: one app, two roles (`Role.SEND`, `Role.VIEW`). Sending does not depend on the role shown, so the moto plays both while developing.
-  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`, `Quiet` (nobody touches the phone: "not used today", "idle"; limits set in the app).
+  - Pure Kotlin, unit-tested: `Report`, `ReportQueue`, `UseCounter`, `FixPolicy`, `LogFile`, `Latest`, `Day` (route, stops, gaps, activity), `Alerts`, `Invite`, `Quiet` (nobody touches the phone: "not used today", "idle", "stopped while out" (45 min, on trial); limits set in the app), `KnockDetector`.
+  - Knocks (on trial, 2026-12-27): `KnockWatch` reads the accelerometer only while the phone is carried (steps, or a minute after significant motion). Over 3 g and then 20 s still goes out as `knock`/`knock_at` and shows on the viewer's day page. **Nothing is shown on her phone** (decided by the user: he asks her later; for emergencies she has other ways). It never goes in the log.
+  - Up to two homes (`MAX_HOMES`), set in the viewer when the phone is there.
   - Both roles: `Notices` (channels, whether notifications can be seen).
   - Set up by link: `InviteScreen` (consent, then the key), `SenderScreen` (permissions; starts by itself).
   - Sender: `PingService` (reports), `ReportReceiver` (alarm every 5 min; starts the service only if it is not running, as every start posts the notification again), `HelpNotice` (asks her to fix permissions, location or battery limits), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
@@ -34,7 +36,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - Restarting the location service from the background needs "Permitir siempre".
 - After a reboot nothing is sent until the phone is unlocked once. "Forzar detención" stops the app until it is opened.
 - `minSdk` is 31 only for the rehearsal phone (moto g50, Android 12).
-- The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer continuously.
+- The Samsung has no gyroscope and no sensor batching, and is 32-bit only: keep `armeabi-v7a` in any native library, and never sample the accelerometer all the time, only while it is carried (`KnockWatch`).
 - The tilt detector is type 22, hidden from the SDK. On the moto it notices pick-ups without unlocking; not yet tested on the Samsung.
 - The unlock (`USER_PRESENT`) is sent by SystemUI: its receiver must be `RECEIVER_EXPORTED`, or it never arrives.
 - GPS only runs when the phone travelled (significant motion) or walked, not for a tilt alone, once more after it stops, and hourly (`FixPolicy`). In between, reports **repeat the last position** as current: `position=same` in the log.
@@ -61,7 +63,9 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - Update by link from v0.3 to v0.4 keeps key and permissions, and sending resumes by itself; a second link replaces the key; the log is readable with `server/log.sh` (all on the g50, 2026-12-26).
 - The g55 still has a build signed with the PC's debug key and sends with `PING_TOKEN`. Before deleting that token, give it its own key: uninstall, `bash server/invite.sh moto-g55 <name> --viewer`, and type the reading token again.
 - v0.7 published (2026-12-27): v0.6 plus fewer GPS starts. Updated over 0.4 on the g50 by cable (2026-12-27): key and permissions kept, starts by itself, first report stored. Not tried by link. With notifications off it sent nothing, as intended, and resumed once they were on. After switching the g50 on, Ping took about 4 min to start.
-- Pending: install and test v0.7 on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
+- v0.8: knocks, "stopped while out", two homes. To check on the Samsung: battery use on a day with walks, the range of its accelerometer (`accelerometer=` in the log's state line, in g), and false knocks.
+- A second viewer needs no link: install from `instalar.html`, choose «Ver la ubicación de otro» and type `PING_READ_TOKEN`. Alerts and homes are set on each viewer.
+- Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
 - Fewer GPS starts: a tilt alone no longer counts (2026-12-27, on the g55 since 14:45, not yet measured). To do after measuring it: none while on the same Wi-Fi. Plan in [IDEAS.md](IDEAS.md).
 - Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
 - Not checked: whether the hosting company keeps access logs (IP, times, and the device and dates in `reports.php`'s query) or backups of the database for more than 7 days.

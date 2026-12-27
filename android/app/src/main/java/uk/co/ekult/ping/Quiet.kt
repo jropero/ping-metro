@@ -9,11 +9,16 @@ data class UseLimits(
     /** Minutes after midnight. */
     val morning: Int = 10 * 60 + 30,
     val idleHours: Int = 5,
+    /** On trial. */
+    val stoppedOut: Boolean = true,
 )
 
 val MORNING_CHOICES = 7 * 60..14 * 60
 const val MORNING_STEP = 30
 val IDLE_CHOICES = 2..12
+
+/** Away from home and nobody touches the phone. */
+const val STOPPED_OUT_MINUTES = 45
 
 /** New "idle" alerts only between these hours: at night a quiet phone is normal. */
 private val DAYTIME = 9..21
@@ -51,18 +56,23 @@ fun quietOf(reports: List<StoredReport>, lastSign: Long?): Quiet? {
  * [until]: the newest report, as later than that nothing is known. An alert stays until the phone is
  * touched, also through the night; "not used today" takes over from "idle" the next morning.
  */
-fun useAlertsOf(quiet: Quiet, until: Long, limits: UseLimits, before: Set<Alert>, zone: ZoneId): Set<Alert> {
-    if (!limits.on) return emptySet()
+fun useAlertsOf(
+    quiet: Quiet, until: Long, limits: UseLimits, before: Set<Alert>, zone: ZoneId, away: Boolean = false,
+): Set<Alert> {
     val local = Instant.ofEpochSecond(until).atZone(zone)
     val day = if (local.hour < MORNING_HOUR) local.toLocalDate().minusDays(1) else local.toLocalDate()
     val touchedToday = quiet.since >= day.atTime(MORNING_HOUR, 0).atZone(zone).toEpochSecond()
     val late = local.hour >= MORNING_HOUR && local.hour * 60 + local.minute >= limits.morning
     val idle = until - quiet.since >= limits.idleHours * 3600L
-    return when {
+    val stopped = limits.stoppedOut && away && until - quiet.since >= STOPPED_OUT_MINUTES * 60 &&
+        (Alert.STOPPED_OUT in before || local.hour in DAYTIME)
+    val unused = when {
+        !limits.on -> emptySet()
         !touchedToday && (late || Alert.NOT_USED_TODAY in before) -> setOf(Alert.NOT_USED_TODAY)
         idle && (Alert.IDLE in before || touchedToday && local.hour in DAYTIME) -> setOf(Alert.IDLE)
         else -> emptySet()
     }
+    return if (stopped) unused + Alert.STOPPED_OUT else unused
 }
 
 fun useAlertText(alert: Alert, quiet: Quiet, now: Long, zone: ZoneId): String {
@@ -74,10 +84,11 @@ fun useAlertText(alert: Alert, quiet: Quiet, now: Long, zone: ZoneId): String {
         else -> "hace $days días"
     }
     val last = if (quiet.known) " Última vez: $day a las %d:%02d.".format(at.hour, at.minute) else ""
-    val what = if (alert == Alert.NOT_USED_TODAY) {
-        "Hoy nadie ha usado ni movido el móvil."
-    } else {
-        "Nadie usa ni mueve el móvil desde hace ${durationText(now - quiet.since)}."
+    val time = durationText(now - quiet.since)
+    val what = when (alert) {
+        Alert.NOT_USED_TODAY -> "Hoy nadie ha usado ni movido el móvil."
+        Alert.STOPPED_OUT -> "El móvil está fuera de casa y nadie lo usa ni lo mueve desde hace $time."
+        else -> "Nadie usa ni mueve el móvil desde hace $time."
     }
     return what + last + if (quiet.missing) " Faltan datos de parte de ese tiempo." else ""
 }

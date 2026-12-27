@@ -7,7 +7,7 @@ require __DIR__ . '/common.php';
 
 const MAX_RANGE_SECS = 32 * 86400;
 const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps,
-    plugged, moved, unlocks, screen_secs, version';
+    plugged, moved, unlocks, screen_secs, version, knock, knock_at';
 
 /** Unix seconds from the query string. */
 function seconds(string $name): int

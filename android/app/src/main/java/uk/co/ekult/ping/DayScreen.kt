@@ -104,6 +104,7 @@ fun DayPane(token: String, device: String, date: LocalDate, known: Day?, refresh
                 items(day.moments) { moment ->
                     when (moment) {
                         is Moment.Stop -> MomentRow(moment, "${stops.indexOf(moment) + 1}", null) { focus = moment.center }
+                        is Moment.Hit -> HitRow(moment)
                         is Moment.Gap -> MomentRow(moment, null, "sin avisos", null)
                     }
                 }
@@ -216,6 +217,26 @@ private fun MomentRow(moment: Moment, number: String?, note: String?, onClick: (
                 listOfNotNull(note, durationText(moment.to - moment.from)).joinToString(" · "),
                 color = if (note == null) Metro.Muted else Metro.Amber,
                 fontSize = 18.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HitRow(hit: Moment.Hit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.size(56.dp).background(Metro.Red), Alignment.Center) {
+            Text("!", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light)
+        }
+        Column {
+            Text(clock(hit.from), fontSize = 26.sp, fontWeight = FontWeight.Light)
+            Text(
+                "golpe fuerte y después quieto · ${"%.1f".format(SPANISH, hit.mg / 1000.0)} g",
+                color = Metro.Muted, fontSize = 18.sp,
             )
         }
     }

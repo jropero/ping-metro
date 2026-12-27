@@ -162,7 +162,7 @@ fun ViewerScreen(store: Store, state: PingState) {
                         item, now, state, todayOfItem,
                         alerts = alertsOf(
                             item, now,
-                            home = state.home.takeIf { state.watched == item.device },
+                            homes = if (state.watched == item.device) state.homes else emptyList(),
                             before = if (state.watched == item.device) store.activeAlerts else emptySet(),
                         ) + if (state.watched == item.device) store.activeAlerts intersect USE_ALERTS else emptySet(),
                         offline = problem != null,
@@ -300,9 +300,12 @@ private fun PlaceTile(
     val ago = agoText(now - position.at)
     val tapped = modifier.tap(label = "Ver en el mapa", onClick = onMap)
     when {
-        state.home == null || state.watched != item.device -> Tile("ubicación", ago, tapped, detail = margin.removePrefix(" · "))
+        state.homes.isEmpty() || state.watched != item.device -> Tile("ubicación", ago, tapped, detail = margin.removePrefix(" · "))
         away -> Tile("el móvil está", "fuera de casa", tapped, Metro.Amber, Color.Black, detail = ago + margin)
-        else -> Tile("el móvil está", "en casa", tapped, detail = ago + margin)
+        else -> {
+            val which = position.point()?.takeIf { state.homes.size > 1 }?.let { homeAt(state.homes, it) }
+            Tile("el móvil está", if (which == null) "en casa" else "en casa ${which + 1}", tapped, detail = ago + margin)
+        }
     }
 }
 
@@ -317,6 +320,7 @@ private fun TodayTile(today: Day?, now: Long, quiet: Boolean, modifier: Modifier
         activity.firstUse?.takeIf { it != activity.lastUse }?.let { "primera vez ${clock(it)}" },
         activity.up?.let { "en pie ${clock(it)}" },
         today.steps?.let { "$it pasos" },
+        today.moments.filterIsInstance<Moment.Hit>().lastOrNull()?.let { "golpe fuerte ${clock(it.from)}" },
     ).joinToString(" · ")
     Tile(
         "última vez que usó el móvil hoy", activity.lastUse?.let { agoText(now - it) } ?: "todavía no", modifier,
@@ -359,7 +363,7 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
     }
     AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
     AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
-    AlertRow("fuera de casa", if (state.home == null) "Falta decir dónde está su casa." else "Si el móvil sale de casa.", state.home == null)
+    AlertRow("fuera de casa", if (state.homes.isEmpty()) "Falta decir dónde está su casa." else "Si el móvil no está en ninguna de sus casas.", state.homes.isEmpty())
     val limits = state.useLimits
     fun change(new: UseLimits) {
         store.setUseLimits(new)
@@ -379,11 +383,33 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
         )
         Body("Cuenta como uso desbloquearlo, moverlo, andar con él o enchufarlo. Un aviso no significa que pase algo: puede no llevarlo encima.")
     }
+    MetroSwitch("avisarme si se queda parado fuera de casa (en pruebas)", limits.stoppedOut) { change(limits.copy(stoppedOut = it)) }
+    if (limits.stoppedOut) {
+        Body(
+            if (state.homes.isEmpty()) "Falta decir dónde está su casa."
+            else "Si está fuera y nadie usa ni mueve el móvil en $STOPPED_OUT_MINUTES minutos. También pasa en una cafetería o de visita.",
+            warning = state.homes.isEmpty(),
+        )
+    }
     item.report.version?.let { Body("Versión de Ping en ese móvil: $it") }
-    item.position?.point()?.let { here ->
-        SmallButton(if (state.home == null) "Su casa es la ubicación actual" else "Cambiar su casa a la actual") {
-            store.setHome(here)
-            AlertReceiver.start(context)
+    val here = item.position?.point()
+    fun setHomes(homes: List<Point>) {
+        store.setHomes(homes)
+        AlertReceiver.start(context)
+    }
+    val at = here?.let { homeAt(state.homes, it) }
+    state.homes.forEachIndexed { i, home ->
+        AlertRow("casa ${i + 1}", if (at == i) "El móvil está aquí ahora." else "El móvil no está aquí ahora.")
+        SmallButton("Quitar la casa ${i + 1}") { setHomes(state.homes - home) }
+    }
+    if (state.homes.size < MAX_HOMES) {
+        when {
+            here == null -> Body("Para añadir una casa hace falta una ubicación del móvil.")
+            // The same place twice would be no second home.
+            at != null -> Body("Para añadir otra casa, hazlo cuando el móvil esté allí.")
+            else -> SmallButton(if (state.homes.isEmpty()) "Su casa es la ubicación actual" else "Añadir la ubicación actual como casa 2") {
+                setHomes(state.homes + here)
+            }
         }
     }
 }

@@ -18,7 +18,7 @@ class AlertsTest {
     }
 
     private fun alerts(item: DeviceLatest, vararg before: Alert, home: Point? = this.home) =
-        alertsOf(item, now, home, before.toSet())
+        alertsOf(item, now, listOfNotNull(home), before.toSet())
 
     @Test
     fun `all well`() = assertEquals(emptySet<Alert>(), alerts(phone()))
@@ -47,6 +47,22 @@ class AlertsTest {
         assertEquals(emptySet<Alert>(), alerts(phone(north = 140.0), Alert.AWAY))
         assertEquals(emptySet<Alert>(), alerts(phone(north = 5000.0), home = null))
         assertEquals(emptySet<Alert>(), alerts(phone().copy(position = null)))
+    }
+
+    @Test
+    fun `two homes`() {
+        val other = Point(41.0, -3.7)
+        val homes = listOf(home, other)
+        fun at(north: Double, vararg before: Alert) = alertsOf(phone(north = north), now, homes, before.toSet())
+        assertEquals(emptySet<Alert>(), at(0.0))
+        assertEquals(emptySet<Alert>(), at(111_195.0))
+        assertEquals(setOf(Alert.AWAY), at(50_000.0))
+        // Coming back to either of them ends it.
+        assertEquals(emptySet<Alert>(), at(111_195.0, Alert.AWAY))
+        assertEquals(0, homeAt(homes, home))
+        assertEquals(1, homeAt(homes, Point(41.001, -3.7)))
+        assertEquals(null, homeAt(homes, Point(40.5, -3.7)))
+        assertEquals(null, homeAt(emptyList(), home))
     }
 
     @Test

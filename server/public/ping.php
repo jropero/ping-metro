@@ -80,6 +80,11 @@ $moved = flag($in, 'moved');
 $unlocks = integer($in, 'unlocks', 0, 100000);
 $screenSecs = integer($in, 'screen_secs', 0, 7 * 86400);
 $version = integer($in, 'version', 1, PHP_INT_MAX);
+$knock = integer($in, 'knock', 0, 1000000);
+$knockAt = integer($in, 'knock_at', 1, time() + MAX_CLOCK_AHEAD_SECS);
+if (($knock === null) !== ($knockAt === null)) {
+    respond(400, ['error' => 'knock and knock_at go together']);
+}
 
 try {
     // A retry of a report that did arrive has the same id: stored once, still answered ok.
@@ -87,13 +92,13 @@ try {
     $insert = $db->prepare(
         'INSERT INTO reports
            (device, id, at, received_at, lat, lon, accuracy, battery, charging, steps,
-            plugged, moved, unlocks, screen_secs, version)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            plugged, moved, unlocks, screen_secs, version, knock, knock_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (device, id) DO NOTHING'
     );
     $insert->execute([
         $device, $id, $at, time(), $lat, $lon, $accuracy, $battery,
-        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs, $version,
+        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs, $version, $knock, $knockAt,
     ]);
     // It sends, so its setup is over.
     $db->prepare('UPDATE senders SET setup = NULL, setup_at = NULL WHERE device = ? AND setup IS NOT NULL')

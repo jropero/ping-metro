@@ -1,12 +1,14 @@
 package uk.co.ekult.ping
 
 /** Something about the watched phone that is worth a notification. */
-enum class Alert { SILENT, LOW_BATTERY, AWAY, CANNOT_CHECK, NOT_USED_TODAY, IDLE }
+enum class Alert { SILENT, LOW_BATTERY, AWAY, CANNOT_CHECK, NOT_USED_TODAY, IDLE, STOPPED_OUT }
 
 /** About her use of the phone (see Quiet.kt): never in the log, which goes to the server. */
-val USE_ALERTS = setOf(Alert.NOT_USED_TODAY, Alert.IDLE)
+val USE_ALERTS = setOf(Alert.NOT_USED_TODAY, Alert.IDLE, Alert.STOPPED_OUT)
 
 private const val BATTERY_FINE = 25
+/** She may live in two places. */
+const val MAX_HOMES = 2
 private const val AWAY_M = 200.0
 private const val BACK_M = 150.0
 
@@ -17,7 +19,7 @@ const val CANNOT_CHECK_AFTER_MS = 60 * 60_000L
  * What is wrong now. [before] is the previous answer: an alert ends a bit later than it starts, so
  * a value moving around the limit does not notify again and again.
  */
-fun alertsOf(item: DeviceLatest, now: Long, home: Point?, before: Set<Alert>): Set<Alert> = buildSet {
+fun alertsOf(item: DeviceLatest, now: Long, homes: List<Point>, before: Set<Alert>): Set<Alert> = buildSet {
     val report = item.report
     if (now - report.at > SILENT_AFTER_SECS) add(Alert.SILENT)
 
@@ -27,13 +29,17 @@ fun alertsOf(item: DeviceLatest, now: Long, home: Point?, before: Set<Alert>): S
     // The newest position counts even if later reports had none: indoors that is usual.
     val lat = item.position?.lat
     val lon = item.position?.lon
-    if (home != null && lat != null && lon != null) {
-        val distance = metres(home, Point(lat, lon))
+    if (homes.isNotEmpty() && lat != null && lon != null) {
+        val distance = homes.minOf { metres(it, Point(lat, lon)) }
         val margin = item.position.accuracy ?: 0.0
         val away = if (Alert.AWAY in before) distance > BACK_M else distance > AWAY_M + margin
         if (away) add(Alert.AWAY)
     }
 }
+
+/** Which home a position is at, or null. */
+fun homeAt(homes: List<Point>, at: Point): Int? =
+    homes.indices.minByOrNull { metres(homes[it], at) }?.takeIf { metres(homes[it], at) <= AWAY_M }
 
 fun alertText(alert: Alert, item: DeviceLatest?, now: Long): String = when (alert) {
     Alert.SILENT -> "El móvil no envía datos desde ${agoText(now - (item?.report?.at ?: now))}. " +
@@ -42,5 +48,5 @@ fun alertText(alert: Alert, item: DeviceLatest?, now: Long): String = when (aler
     Alert.AWAY -> "El móvil está fuera de casa."
     Alert.CANNOT_CHECK -> "No se puede consultar el servidor. Ahora mismo no recibirás avisos."
     // Normally useAlertText, which knows since when.
-    Alert.NOT_USED_TODAY, Alert.IDLE -> "Hace tiempo que nadie usa ni mueve el móvil."
+    Alert.NOT_USED_TODAY, Alert.IDLE, Alert.STOPPED_OUT -> "Hace tiempo que nadie usa ni mueve el móvil."
 }

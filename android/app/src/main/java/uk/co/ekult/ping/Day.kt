@@ -17,13 +17,18 @@ sealed interface Moment {
     /** Stayed around one place. */
     data class Stop(override val from: Long, override val to: Long, val center: Point) : Moment
 
+    /** A hard knock and then stillness (on trial). */
+    data class Hit(override val from: Long, val mg: Int) : Moment {
+        override val to get() = from
+    }
+
     /** No reports at all: phone off, no connection or app killed. */
     data class Gap(override val from: Long, override val to: Long) : Moment
 }
 
 data class Day(
     val route: List<Point>,
-    /** Stops and gaps, oldest first. */
+    /** Stops, gaps and knocks, oldest first. */
     val moments: List<Moment>,
     /** Null when the phone sent no step counts. */
     val steps: Long?,
@@ -65,9 +70,10 @@ fun dayOf(reports: List<StoredReport>, zone: ZoneId): Day {
     val gaps = reports.zipWithNext()
         .filter { (a, b) -> b.at - a.at > SILENT_AFTER_SECS }
         .map { (a, b) -> Moment.Gap(a.at, b.at) }
+    val hits = reports.mapNotNull { report -> report.knock?.let { Moment.Hit(report.knockAt ?: report.at, it) } }
     return Day(
         route = located.map { it.second },
-        moments = (stopsOf(located) + gaps).sortedBy { it.from },
+        moments = (stopsOf(located) + gaps + hits).sortedBy { it.from },
         steps = stepsOf(reports),
         activity = activityOf(reports, zone),
     )

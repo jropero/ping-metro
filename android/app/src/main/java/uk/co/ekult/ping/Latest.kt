@@ -20,6 +20,8 @@ data class StoredReport(
     val unlocks: Int? = null,
     @SerialName("screen_secs") val screenSecs: Long? = null,
     val version: Long? = null,
+    val knock: Int? = null,
+    @SerialName("knock_at") val knockAt: Long? = null,
 )
 
 @Serializable

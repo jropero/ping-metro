@@ -43,15 +43,16 @@ class AlertReceiver : BroadcastReceiver() {
         val latest = (answer as? Fetched.Ok)?.data
         val item = latest?.latest?.find { it.device == watched }
         val now = latest?.now ?: (System.currentTimeMillis() / 1000)
-        val basic = item?.let { alertsOf(it, now, state.home, before) }.orEmpty()
+        val basic = item?.let { alertsOf(it, now, state.homes, before) }.orEmpty()
         // While it is silent nothing new is known about its use.
-        val quiet = if (item == null || !state.useLimits.on || Alert.SILENT in basic) null else quiet(store, state, watched, now)
+        val wanted = state.useLimits.on || state.useLimits.stoppedOut
+        val quiet = if (item == null || !wanted || Alert.SILENT in basic) null else quiet(store, state, watched, now)
         val zone = ZoneId.systemDefault()
         val alerts = when {
             item != null -> basic + when {
-                !state.useLimits.on -> emptySet()
+                !wanted -> emptySet()
                 quiet == null -> before intersect USE_ALERTS
-                else -> useAlertsOf(quiet, item.report.at, state.useLimits, before, zone)
+                else -> useAlertsOf(quiet, item.report.at, state.useLimits, before, zone, away = Alert.AWAY in basic)
             }
             // Everything it sent is older than 7 days and gone.
             latest != null -> setOf(Alert.SILENT)

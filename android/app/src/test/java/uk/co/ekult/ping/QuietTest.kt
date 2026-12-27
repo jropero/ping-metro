@@ -94,4 +94,20 @@ class QuietTest {
         )
         assertEquals("10:30", timeText(UseLimits().morning))
     }
+
+    @Test
+    fun `stopped away from home`() {
+        fun out(since: Long, until: Long, away: Boolean = true, before: Set<Alert> = none, limits: UseLimits = UseLimits()) =
+            useAlertsOf(Quiet(since, known = true, missing = false), until, limits, before, zone, away)
+        val stopped = setOf(Alert.STOPPED_OUT)
+        assertEquals(none, out(at(2, 12), at(2, 12, 44)))
+        assertEquals(stopped, out(at(2, 12), at(2, 12, 45)))
+        assertEquals(none, out(at(2, 12), at(2, 12, 45), away = false))
+        assertEquals(none, out(at(2, 12), at(2, 12, 45), limits = UseLimits(stoppedOut = false)))
+        assertEquals(stopped, out(at(2, 12), at(2, 18), limits = UseLimits(on = false)))
+        assertEquals(stopped + idle, out(at(2, 12), at(2, 17)))
+        // Asleep somewhere else.
+        assertEquals(none, out(at(2, 22), at(2, 23)))
+        assertEquals(stopped, out(at(2, 21), at(2, 23), before = stopped))
+    }
 }
