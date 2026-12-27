@@ -130,6 +130,12 @@ same 'activity values' \
   "$(jq -c '.reports[] | select(.id == "report-0003") | [.plugged, .moved, .unlocks, .screen_secs, .knock, .knock_at - '"$now"']' "$site/out")" \
   '[true,false,2,95,4100,0]'
 
+get 'latest with a knock' 200
+same 'latest: newest knock' "$(jq -c '.latest[0].knock | [.mg, .at - '"$now"']' "$site/out")" '[4100,0]'
+query "UPDATE reports SET knock_at = $((now - 90000)) WHERE knock IS NOT NULL RETURNING 1" > /dev/null
+get 'latest with an old knock' 200
+same 'latest: no knock after a day' "$(jq -c '.latest[0].knock' "$site/out")" null
+
 # Invitations: one code, one phone, one key
 claim_url="http://127.0.0.1:$port/ping/claim.php"
 setup_url="http://127.0.0.1:$port/ping/setup.php"

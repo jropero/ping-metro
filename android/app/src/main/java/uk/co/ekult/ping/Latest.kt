@@ -30,6 +30,8 @@ data class DeviceLatest(
     val report: StoredReport,
     /** The newest report that has a position; older than [report] when there was no fix since. */
     val position: StoredReport? = null,
+    /** The newest of the last 24 hours. */
+    val knock: Knock? = null,
 )
 
 /** A phone that accepted its invitation but has not sent anything yet. */

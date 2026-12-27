@@ -34,6 +34,8 @@ data class PingState(
     /** Agreed to share; sending starts by itself once the permissions are given. */
     val startWhenReady: Boolean,
     val useLimits: UseLimits,
+    /** The last knock dismissed from the main page, by phone. */
+    val seenKnocks: Map<String, Long>,
 )
 
 /** Settings and last results, kept in SharedPreferences and shared by the service and the screen. */
@@ -116,6 +118,8 @@ class Store private constructor(context: Context) {
         get() = prefs.getLong("lastSign", 0).takeIf { it > System.currentTimeMillis() / 1000 - KEEP_SECS }
         set(at) = prefs.edit { if (at == null) remove("lastSign") else putLong("lastSign", at) }
 
+    fun knockSeen(device: String, knock: Knock) = update { putLong("$SEEN_KNOCK$device", knock.at) }
+
     fun setUseLimits(limits: UseLimits) = update {
         putBoolean("useAlerts", limits.on)
         putInt("useMorning", limits.morning)
@@ -189,6 +193,8 @@ class Store private constructor(context: Context) {
         ),
         sendOnly = prefs.getBoolean("sendOnly", false),
         startWhenReady = prefs.getBoolean("startWhenReady", false),
+        seenKnocks = prefs.all.filterKeys { it.startsWith(SEEN_KNOCK) }
+            .mapNotNull { (key, at) -> (at as? Long)?.let { key.removePrefix(SEEN_KNOCK) to it } }.toMap(),
         useLimits = UseLimits().let {
             UseLimits(
                 prefs.getBoolean("useAlerts", it.on),
@@ -200,6 +206,8 @@ class Store private constructor(context: Context) {
     )
 
     companion object {
+        private const val SEEN_KNOCK = "seenKnock-"
+
         /** The first one keeps the names it had when there was only one. */
         private val HOME_KEYS = listOf("homeLat" to "homeLon", "home2Lat" to "home2Lon")
 

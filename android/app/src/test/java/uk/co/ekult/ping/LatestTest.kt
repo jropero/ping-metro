@@ -41,4 +41,15 @@ class LatestTest {
         assertEquals(false, StoredReport(at = 1).onCharger)
         assertEquals("geo:40.4,-3.7?q=40.4,-3.7(a13)", mapUri(40.4, -3.7, "a13"))
     }
+
+    @Test
+    fun `newest knock`() {
+        fun knock(json: String) =
+            Latest.parse("""{"now":9,"latest":[{"device":"a13","report":{"at":8},"position":null$json}]}""").latest[0].knock
+        assertEquals(Knock(7, 13600), knock(""","knock":{"at":7,"mg":13600}"""))
+        assertNull(knock(""","knock":null"""))
+        // An older server.
+        assertNull(knock(""))
+        assertEquals("13,6 g", strengthText(13600))
+    }
 }

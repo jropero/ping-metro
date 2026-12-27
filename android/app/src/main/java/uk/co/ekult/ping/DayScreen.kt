@@ -235,7 +235,7 @@ private fun HitRow(hit: Moment.Hit) {
         Column {
             Text(clock(hit.from), fontSize = 26.sp, fontWeight = FontWeight.Light)
             Text(
-                "golpe fuerte y después quieto · ${"%.1f".format(SPANISH, hit.mg / 1000.0)} g",
+                "golpe fuerte y después quieto · ${strengthText(hit.mg)}",
                 color = Metro.Muted, fontSize = 18.sp,
             )
         }

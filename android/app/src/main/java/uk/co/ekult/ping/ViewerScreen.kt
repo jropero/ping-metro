@@ -166,6 +166,7 @@ fun ViewerScreen(store: Store, state: PingState) {
                             before = if (state.watched == item.device) store.activeAlerts else emptySet(),
                         ) + if (state.watched == item.device) store.activeAlerts intersect USE_ALERTS else emptySet(),
                         offline = problem != null,
+                        onSeen = { knock -> store.knockSeen(item.device, knock) },
                         onDay = {
                             epochDay = LocalDate.now().toEpochDay()
                             pivot.go(DAY_PAGE)
@@ -257,11 +258,21 @@ private fun NowPane(
     today: Day?,
     alerts: Set<Alert>,
     offline: Boolean,
+    onSeen: (Knock) -> Unit,
     onDay: () -> Unit,
     onMap: () -> Unit,
 ) = Pane {
     val ago = agoText(now - item.report.at)
     val wide = Modifier.fillMaxWidth()
+    // Above everything until dismissed; it stays on the day page.
+    item.knock?.takeIf { it.at > (state.seenKnocks[item.device] ?: 0) }?.let { knock ->
+        Tile(
+            "golpe fuerte", agoText(now - knock.at), wide.tap(label = "Ver el día", onClick = onDay), Metro.Red, large = true,
+            detail = "A las ${clock(knock.at)}, y después quieto (${strengthText(knock.mg)}). " +
+                "Puede ser una caída, o que se haya caído el móvil. Pregúntale.",
+        )
+        SmallButton("Ya lo sé, quitar") { onSeen(knock) }
+    }
     when {
         // Our own connection: it says nothing about the other phone.
         offline -> Tile(
@@ -320,7 +331,6 @@ private fun TodayTile(today: Day?, now: Long, quiet: Boolean, modifier: Modifier
         activity.firstUse?.takeIf { it != activity.lastUse }?.let { "primera vez ${clock(it)}" },
         activity.up?.let { "en pie ${clock(it)}" },
         today.steps?.let { "$it pasos" },
-        today.moments.filterIsInstance<Moment.Hit>().lastOrNull()?.let { "golpe fuerte ${clock(it.from)}" },
     ).joinToString(" · ")
     Tile(
         "última vez que usó el móvil hoy", activity.lastUse?.let { agoText(now - it) } ?: "todavía no", modifier,

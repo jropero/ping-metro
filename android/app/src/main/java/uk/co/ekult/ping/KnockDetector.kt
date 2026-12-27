@@ -1,10 +1,15 @@
 package uk.co.ekult.ping
 
+import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.serialization.Serializable
 import kotlin.math.sqrt
 
 /** A hard knock after which the phone lay still. [mg]: thousandths of g at the peak; resting is 1000. */
+@Serializable
 data class Knock(val at: Long, val mg: Int)
+
+fun strengthText(mg: Int): String = "%.1f g".format(Locale.forLanguageTag("es-ES"), mg / 1000.0)
 
 const val GRAVITY = 9.80665f
 private const val KNOCK_G = 3f

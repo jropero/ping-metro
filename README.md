@@ -38,8 +38,9 @@ once a day by `.github/workflows/cleanup.yml` in case both phones go silent. The
 `GET https://ekult.co.uk/ping/reports.php`, header `X-Ping-Token: <PING_READ_TOKEN>` (the sending
 token gets a `401`, so the sender's phone cannot read positions).
 
-- No parameters: `{"now": …, "latest": [{"device", "report", "position"}], "setup": […]}`, one entry per device.
+- No parameters: `{"now": …, "latest": [{"device", "report", "position", "knock"}], "setup": […]}`, one entry per device.
   `setup` lists the phones being set up that have not sent yet: `{"device", "step", "at"}`.
+  `knock` is the newest knock of the last 24 hours, `{"at", "mg"}`, or `null`.
   `report` is the newest report, `position` the newest one with a position (or `null`).
 - `?device=a13&from=…&to=…` (Unix seconds, `to` exclusive, at most 32 days):
   `{"now": …, "reports": […]}`, oldest first.

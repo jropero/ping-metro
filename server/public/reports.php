@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 require __DIR__ . '/common.php';
 
+/** How long the newest knock stays in the latest. */
+const KNOCK_SHOWN_SECS = 86400;
 const MAX_RANGE_SECS = 32 * 86400;
 const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps,
     plugged, moved, unlocks, screen_secs, version, knock, knock_at';
@@ -63,18 +65,24 @@ try {
         $newest = ' FROM reports WHERE device = ? %s ORDER BY at DESC, received_at DESC, rowid DESC LIMIT 1';
         $any = $db->prepare('SELECT ' . COLUMNS . sprintf($newest, ''));
         $located = $db->prepare('SELECT ' . COLUMNS . sprintf($newest, 'AND lat IS NOT NULL'));
+        $knocked = $db->prepare(
+            'SELECT knock_at AS at, knock AS mg FROM reports WHERE device = ? AND knock_at > ? ORDER BY knock_at DESC LIMIT 1'
+        );
         $latest = [];
         foreach ($db->query('SELECT DISTINCT device FROM reports ORDER BY device')->fetchAll() as $row) {
             $any->execute([$row['device']]);
             $located->execute([$row['device']]);
             $position = $located->fetch();
+            $knocked->execute([$row['device'], time() - KNOCK_SHOWN_SECS]);
             $latest[] = [
                 'device' => $row['device'],
                 'report' => report($any->fetch()),
                 'position' => $position === false ? null : report($position),
+                'knock' => $knocked->fetch() ?: null,
             ];
             $any->closeCursor();
             $located->closeCursor();
+            $knocked->closeCursor();
         }
         $setup = $db->query(
             'SELECT device, setup AS step, setup_at AS at FROM senders WHERE setup IS NOT NULL ORDER BY device'
