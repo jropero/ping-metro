@@ -1,86 +1,120 @@
 # ping-metro
 
-An Android phone reports its position and battery every few minutes to a small PHP endpoint.
-Another phone reads them back. Sender: [DEVICE_INFO.md](DEVICE_INFO.md); viewer and development
-phone: [DEVICE_INFO_MOTO_G55.md](DEVICE_INFO_MOTO_G55.md). The app is in `android/`.
+Un móvil Android envía su posición y su batería cada pocos minutos a un pequeño servicio en PHP.
+Uno o varios móviles más las leen y dan avisos. Móvil que envía: [DEVICE_INFO.md](DEVICE_INFO.md);
+móvil que recibe y de desarrollo: [DEVICE_INFO_MOTO_G55.md](DEVICE_INFO_MOTO_G55.md). La app está en
+`android/`.
 
-## Sending
+## Envío
 
-`POST https://ekult.co.uk/ping/ping.php`, header `X-Ping-Token: <sending key>`, JSON body.
-The key is the phone's own (see Installing), valid only for its `device`, or the shared `PING_TOKEN`.
+`POST https://ekult.co.uk/ping/ping.php`, cabecera `X-Ping-Token: <clave de envío>`, cuerpo JSON.
+La clave es la propia del móvil (ver «Instalar en un móvil, sin cable»), válida solo para su `device`,
+o la compartida `PING_TOKEN`.
 
-| Field | Required | Value |
+| Campo | Obligatorio | Valor |
 |---|---|---|
-| `device` | yes | 1-32 of `a-z 0-9 -` |
-| `id` | yes | unique per report, 8-64 of `A-Z a-z 0-9 -` (a UUID); reuse it when retrying |
-| `at` | yes | when it was measured, Unix time in seconds |
-| `lat`, `lon` | no | degrees, both or neither; repeated while the phone lies still |
-| `accuracy` | no | metres |
+| `device` | sí | 1-32 caracteres de `a-z 0-9 -` |
+| `id` | sí | único por informe, 8-64 caracteres de `A-Z a-z 0-9 -` (un UUID); se repite el mismo al reintentar |
+| `at` | sí | cuándo se midió, hora Unix en segundos |
+| `lat`, `lon` | no | grados, los dos o ninguno; se repiten mientras el móvil está quieto |
+| `accuracy` | no | metros |
 | `battery` | no | 0-100 |
 | `charging` | no | `true` / `false` |
-| `steps` | no | step counter value |
-| `plugged` | no | `true` while on a charger |
-| `moved` | no | `true` if the phone was moved since the previous report |
-| `unlocks` | no | times unlocked since the previous report |
-| `screen_secs` | no | seconds in use (screen on and unlocked) since the previous report |
-| `version` | no | version code of the app |
-| `knock`, `knock_at` | no | hard knock followed by stillness (on trial): peak in thousandths of g, and when; both or neither |
+| `steps` | no | valor del contador de pasos |
+| `plugged` | no | `true` mientras está enchufado |
+| `moved` | no | `true` si el móvil se ha movido desde el informe anterior |
+| `unlocks` | no | veces que se ha desbloqueado desde el informe anterior |
+| `screen_secs` | no | segundos de uso (pantalla encendida y desbloqueada) desde el informe anterior |
+| `version` | no | código de versión de la app |
+| `knock`, `knock_at` | no | golpe fuerte seguido de quietud (en pruebas): máximo en milésimas de g, y cuándo; los dos o ninguno |
 
-`200` means stored (`duplicate: true` if it already was). `400`, `401` and `413` will not succeed on
-a retry; `500` and `503` may.
+`200` significa guardado (`duplicate: true` si ya lo estaba). Con `400`, `401` y `413` no sirve
+reintentar; con `500` y `503` puede que sí.
 
-Reports go to `ping-data/ping.sqlite`, next to `public_html` and so not reachable from the web.
-**Reports older than 7 days are deleted**, positions included: on every report, on every read, and
-once a day by `.github/workflows/cleanup.yml` in case both phones go silent. There is no backup.
+Los informes van a `ping-data/ping.sqlite`, junto a `public_html`, así que no se puede llegar a ellos
+desde la web. **Los informes de más de 7 días se borran**, posiciones incluidas: en cada envío, en cada
+lectura y una vez al día con `.github/workflows/cleanup.yml`, por si todos los móviles se quedan
+callados. No hay copia de seguridad.
 
-## Reading
+## Lectura
 
-`GET https://ekult.co.uk/ping/reports.php`, header `X-Ping-Token: <PING_READ_TOKEN>` (the sending
-token gets a `401`, so the sender's phone cannot read positions).
+`GET https://ekult.co.uk/ping/reports.php`, cabecera `X-Ping-Token: <PING_READ_TOKEN>` (con la clave
+de envío responde `401`, así que el móvil que envía no puede leer posiciones).
 
-- No parameters: `{"now": …, "latest": [{"device", "report", "position", "knock"}], "setup": […]}`, one entry per device.
-  `setup` lists the phones being set up that have not sent yet: `{"device", "step", "at"}`.
-  `knock` is the newest knock of the last 24 hours, `{"at", "mg"}`, or `null`.
-  `report` is the newest report, `position` the newest one with a position (or `null`).
-- `?device=a13&from=…&to=…` (Unix seconds, `to` exclusive, at most 32 days):
-  `{"now": …, "reports": […]}`, oldest first.
+- Sin parámetros: `{"now": …, "latest": [{"device", "report", "position", "knock"}], "setup": […]}`,
+  con una entrada por móvil en `latest`.
+  - `report` es el último informe.
+  - `position` es el último informe con posición (o `null`).
+  - `knock` es el último golpe de las últimas 24 horas, `{"at", "mg"}`, o `null`.
+  - `setup` son los móviles que se están instalando y aún no han enviado nada: `{"device", "step", "at"}`.
+- `?device=a13&from=…&to=…` (segundos Unix, `to` sin incluir, 32 días como máximo):
+  `{"now": …, "reports": […]}`, primero los más antiguos.
 
-## Log
+## Móvil que recibe
 
-`log.php` keeps the app's own log for 7 days: starts and how it last ended, network, failed sends,
-permissions and battery limits, crashes. Never positions, keys or use of the phone. The app sends new
-lines after a start, once an hour and when the connection returns. To read it:
-`bash server/log.sh <device>` (asks for `PING_READ_TOKEN`).
+Es la misma app, con «Ver la ubicación de otro» y `PING_READ_TOKEN`. Páginas: «ahora» (el último
+informe, y el último golpe fuerte durante 24 horas o hasta quitarlo), «día» (recorrido, paradas,
+actividad y golpes) y «avisos».
 
-## Installing on a phone, without a cable
+Puede haber avisos de varios móviles a la vez. Cada móvil tiene su propio interruptor, sus límites y
+hasta dos casas, que se añaden mientras ese móvil está allí. Todo eso se guarda en el móvil que recibe,
+así que cada uno configura lo suyo. Comprueba cada 15 minutos y avisa cuando un móvil:
 
-1. Once: `bash android/new-signing-key.sh`, and back up the two files it names.
-2. Publish the app: raise `versionCode` and `versionName`, then
-   `cd android && ./gradlew assembleRelease`, copy the APK to `ping.apk` and
-   `gh release create v<versionName> ping.apk`. The page always offers the latest release.
-3. `bash server/invite.sh <device> <name>` prints a link to send. It is valid for 7 days and one phone.
+- lleva más de 20 minutos sin enviar nada
+- tiene menos del 20 % de batería y no está enchufado
+- no está en ninguna de sus casas
+- no se ha usado ni movido por la mañana (a las 10:30) o durante 5 horas a lo largo del día; los dos
+  límites se pueden cambiar
+- está fuera de casa y nadie lo usa ni lo mueve desde hace 45 minutos (en pruebas)
+- ha recibido un golpe fuerte y después se ha quedado quieto (en pruebas)
 
-The page (`instalar.html`) installs the app and opens it with the one-time code. The app says what it
-shares and with whom; on yes, it makes its own key and registers it with the code (`claim.php`, which
-keeps only the hash). It then asks for the permissions, tells `setup.php` which one is pending, and
-starts. To update, open any of these links again and tap «Instalar»: keys and settings stay.
+También avisa si él mismo no consigue conectar con el servidor. Los golpes solo se detectan mientras
+alguien lleva el móvil encima; que se caiga el móvil también cuenta, y una caída suave no.
+**No es un sistema de emergencias.**
 
-To cancel a phone's key, make a new link for the same device and use it.
+## Registro
 
-## Test
+`log.php` guarda durante 7 días el registro de la propia app: arranques y cómo terminó la última vez,
+red, envíos fallidos, permisos y límites de batería, y errores. Nunca posiciones, claves ni el uso del
+móvil. La app envía las líneas nuevas al arrancar, una vez por hora y cuando vuelve la conexión. Para
+leerlo: `bash server/log.sh <device>` (pide `PING_READ_TOKEN`).
 
-`bash server/tests/smoke.sh` (needs `php-cli`, `php-sqlite3` and `jq`).
+## Instalar en un móvil, sin cable
+
+1. Una sola vez: `bash android/new-signing-key.sh`, y guardar copia de los dos archivos que indica.
+2. Publicar la app: subir `versionCode` y `versionName`, después
+   `cd android && ./gradlew assembleRelease`, copiar el APK como `ping.apk` y
+   `gh release create v<versionName> ping.apk`. La página ofrece siempre la última versión.
+3. `bash server/invite.sh <device> <nombre>` da un enlace para enviar. Vale 7 días y para un solo
+   móvil. Un enlace nuevo anula el anterior.
+
+La página (`instalar.html`) instala la app y la abre con el código de un solo uso. La app dice qué
+comparte y con quién; al aceptar, crea su propia clave y la registra con el código (`claim.php`, que
+solo guarda el hash). Después pide los permisos, dice a `setup.php` cuál falta y empieza a enviar. Para
+actualizar, se abre otra vez cualquiera de estos enlaces y se toca «Instalar»: la clave y los ajustes
+se conservan.
+
+Otro móvil que reciba no necesita invitación: se abre `https://ekult.co.uk/ping/instalar.html` en él, se
+toca «Instalar» (no «Conectar»), se abre la app, se elige «Ver la ubicación de otro» y se escribe
+`PING_READ_TOKEN`.
+
+Para anular la clave de un móvil, se crea un enlace nuevo para el mismo `device` y se usa.
+
+## Pruebas
+
+`bash server/tests/smoke.sh` (necesita `php-cli`, `php-sqlite3` y `jq`).
 
 App: `cd android && ./gradlew testDebugUnitTest lintDebug assembleDebug`.
 
-## Deployment
+## Despliegue
 
-`.github/workflows/deploy.yml` tests and deploys `server/public/` on every push to `main` that
-touches `server/`, or by hand with `gh workflow run deploy.yml`.
+`.github/workflows/deploy.yml` prueba y despliega `server/public/` con cada push a `main` que toque
+`server/`, o a mano con `gh workflow run deploy.yml`.
 
-- Secrets: `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`, `PING_READ_TOKEN`, `PING_TOKEN` (optional:
-  without it only phones with their own key can send), `PING_INVITE` (written by `server/invite.sh`)
-- Variables: `SSH_HOST_FP`, `DEPLOY_PATH` (must end in `/public_html/ping`; the deploy deletes
-  anything else in that folder)
+- Secretos: `SSH_HOST`, `SSH_PORT`, `SSH_USER`, `SSH_KEY`, `PING_READ_TOKEN`, `PING_TOKEN` (opcional:
+  sin él solo pueden enviar los móviles con clave propia), `PING_INVITE` (lo escribe `server/invite.sh`)
+- Variables: `SSH_HOST_FP`, `DEPLOY_PATH` (tiene que acabar en `/public_html/ping`; el despliegue borra
+  cualquier otra cosa que haya en esa carpeta)
 
-To change one of these tokens, set its secret again, run the workflow and update the phone that uses it.
+Para cambiar una de estas claves, se guarda de nuevo su secreto, se lanza el workflow y se actualiza el
+móvil que la usa.
