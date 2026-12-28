@@ -23,6 +23,7 @@ class AlertReceiver : BroadcastReceiver() {
         val store = Store.get(context)
         if (store.state.value.watched.isEmpty()) return
         scheduleNext(context)
+        PingService.resume(context, "the alert check")
         val pending = goAsync()
         thread {
             try {

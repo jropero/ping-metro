@@ -10,7 +10,7 @@ class ReportReceiver : BroadcastReceiver() {
         if (!Store.get(context).state.value.enabled) return
         try {
             PingService.start(context)
-        } catch (e: IllegalStateException) {
+        } catch (e: RuntimeException) {
             Diary.note("could not start from the alarm", e)
         }
     }

@@ -21,7 +21,7 @@ class RestartReceiver : BroadcastReceiver() {
         if (!state.enabled) return
         try {
             PingService.start(context)
-        } catch (e: IllegalStateException) {
+        } catch (e: RuntimeException) {
             Diary.note("could not restart after ${intent.action}", e)
         }
     }

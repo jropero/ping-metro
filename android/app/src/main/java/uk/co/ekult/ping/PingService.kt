@@ -32,19 +32,27 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val INTERVAL_MS = 5 * 60_000L
 private const val LOCATION_TIMEOUT_MS = 30_000L
+/** Play services should answer in [LOCATION_TIMEOUT_MS]; if it never does, the report goes without a new position. */
+private const val LOCATION_GIVE_UP_MS = 45_000L
 private const val LOCATION_MAX_AGE_MS = 60_000L
 private const val LOG_EVERY_SECS = 60 * 60L
 /** log.php takes 200. */
 private const val LOG_PART = 200
 private const val WAKE_LOCK_MS = 3 * 60_000L
+private const val START_WAKE_LOCK_MS = 30_000L
 private const val NOTIFICATION_ID = 1
+
+/** Whether a 5-minute alarm must have been lost. Both in milliseconds since the phone started. */
+fun isOverdue(lastAsked: Long?, now: Long) = lastAsked == null || now - lastAsked > INTERVAL_MS * 3 / 2
 
 /**
  * An alarm asks for a report every 5 minutes (see [ReportReceiver]): a timer inside the service would
  * stop while the phone sleeps, and the alarm also brings the service back if the system killed it.
+ * If an alarm is lost, [BackupJob] starts it all again.
  * Only a real start shows the notification: once swiped away, it stays away while the service lives.
  */
 class PingService : Service() {
@@ -136,6 +144,7 @@ class PingService : Service() {
             stopSelf()
             return false
         }
+        lastAsked = SystemClock.elapsedRealtime()
         updateHelp(store)
         work("report") { report() }
         return true
@@ -179,7 +188,7 @@ class PingService : Service() {
         val look = fixes.shouldLook(seen.mayBeElsewhere(lastSteps, activity.noticesMovement), uptime())
         lastSteps = seen.steps
         if (look) {
-            val found = currentLocation()
+            val found = withTimeoutOrNull(LOCATION_GIVE_UP_MS) { currentLocation() }
             fixes.looked(
                 found?.let { Fix(Point(it.latitude, it.longitude), it.takeIf(Location::hasAccuracy)?.accuracy) },
                 uptime(),
@@ -296,18 +305,47 @@ class PingService : Service() {
         @Volatile
         private var running: PingService? = null
 
+        /** When the last report was asked for in this process, in milliseconds since the phone started. */
+        @Volatile
+        private var lastAsked: Long? = null
+
+        /** Kept here: a lock that is collected while held is released. */
+        private var startLock: PowerManager.WakeLock? = null
+
         /** Sends a report now and keeps going every 5 minutes. */
         fun start(context: Context) {
+            // First of all: whatever fails from here on, there is a next time.
+            scheduleNext(context)
+            BackupJob.schedule(context)
             val service = running
             if (service != null && service.store.state.value.enabled) {
-                scheduleNext(context)
                 service.reportIfAllowed()
                 return
             }
+            Diary.note("starting the service")
+            // The alarm keeps the phone awake only until its receiver returns, and the service starts later.
+            val lock = startLock ?: context.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:start")
+                .apply { setReferenceCounted(false) }
+                .also { startLock = it }
+            lock.acquire(START_WAKE_LOCK_MS)
             context.startForegroundService(Intent(context, PingService::class.java))
         }
 
+        /** Starts sending again if it should be on and is not, or its alarm was lost. Never fails. */
+        fun resume(context: Context, from: String) {
+            if (!Store.get(context).state.value.enabled) return
+            if (running != null && !isOverdue(lastAsked, SystemClock.elapsedRealtime())) return
+            Diary.note("not sending: resumed by $from")
+            try {
+                start(context)
+            } catch (e: RuntimeException) {
+                Diary.note("could not resume", e)
+            }
+        }
+
         fun stop(context: Context) {
+            BackupJob.cancel(context)
             context.getSystemService(AlarmManager::class.java).cancel(alarm(context))
             context.stopService(Intent(context, PingService::class.java))
         }

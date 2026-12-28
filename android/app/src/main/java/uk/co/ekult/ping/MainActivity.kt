@@ -38,6 +38,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Whatever the screen shows: this phone may also be sending. */
+    override fun onResume() {
+        super.onResume()
+        PingService.resume(this, "opening the app")
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openInvite(intent)
