@@ -138,6 +138,21 @@ query "UPDATE reports SET knock_at = $((now - 90000)) WHERE knock IS NOT NULL RE
 get 'latest with an old knock' 200
 same 'latest: no knock after a day' "$(jq -c '.latest[0].knock' "$site/out")" null
 
+# Only knocks over what is usual for that phone: 100 shakes from 3.01 to 4 g over [days], and then knocks.
+usual() {
+  php -r '$d = new PDO("sqlite:" . $argv[1]); $d->exec("DELETE FROM reports WHERE device = \"usual\"");
+    $q = $d->prepare("INSERT INTO reports (device, id, at, received_at, motion_peak, knock, knock_at) VALUES (\"usual\", ?, ?, 0, ?, ?, ?)");
+    for ($i = 1; $i <= 100; $i++) $q->execute(["u$i", $argv[2] - $i % $argv[3] * 86400, 3000 + $i * 10, null, null]);
+    foreach (array_slice($argv, 4) as $n => $mg) $q->execute(["k$n", $argv[2] - 60 + $n, null, $mg, $argv[2] - 60 + $n]);' "$db" "$now" "$@"
+  get "knocks: $*" 200
+  jq -c '.latest[] | select(.device == "usual") | .knock.mg' "$site/out"
+}
+same 'knock: usual for this phone' "$(usual 6 3900)" null
+same 'knock: over the usual' "$(usual 6 4000)" 4000
+same 'knock: a usual one does not hide the one before' "$(usual 6 9000 3500)" 9000
+same 'knock: too few days to know' "$(usual 3 3100)" 3100
+query "DELETE FROM reports WHERE device = 'usual' RETURNING 1" > /dev/null
+
 # Guest key: one phone only.
 printf '{"key":"%s","device":"a13"}' "$(printf guest | sha256sum | cut -d' ' -f1)" > "$site/ping-data/guest.json"
 guest() { expect "$1" "$2" -H 'X-Ping-Token: guest' -G "${@:3}"; }

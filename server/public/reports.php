@@ -5,6 +5,9 @@ declare(strict_types=1);
 
 require __DIR__ . '/common.php';
 
+/** With less than this, a phone's usual shakes are not known yet and every knock counts. */
+const USUAL_MIN_DAYS = 5;
+const USUAL_MIN_REPORTS = 20;
 /** How long the newest knock stays in the latest. */
 const KNOCK_SHOWN_SECS = 86400;
 const MAX_RANGE_SECS = 32 * 86400;
@@ -28,6 +31,25 @@ function report(array $row): array
         $row[$flag] = $row[$flag] === null ? null : (bool) $row[$flag];
     }
     return $row;
+}
+
+/**
+ * The shake, in thousandths of g, that only 1 in 20 reports of this phone goes over; 0 while unknown.
+ * The same as "high" in the app's Baseline. Worked out each time from the last 7 days, never stored.
+ */
+function usual_shake(PDO $db, string $device): int
+{
+    $query = $db->prepare(
+        "SELECT motion_peak, date(at, 'unixepoch') AS day FROM reports
+         WHERE device = ? AND motion_peak IS NOT NULL ORDER BY motion_peak"
+    );
+    $query->execute([$device]);
+    $rows = $query->fetchAll();
+    $days = count(array_unique(array_column($rows, 'day')));
+    if ($days < USUAL_MIN_DAYS || count($rows) < USUAL_MIN_REPORTS) {
+        return 0;
+    }
+    return $rows[(int) ceil(count($rows) * 0.95) - 1]['motion_peak'];
 }
 
 require_method('GET');
@@ -70,7 +92,8 @@ try {
         $any = $db->prepare('SELECT ' . COLUMNS . sprintf($newest, ''));
         $located = $db->prepare('SELECT ' . COLUMNS . sprintf($newest, 'AND lat IS NOT NULL'));
         $knocked = $db->prepare(
-            'SELECT knock_at AS at, knock AS mg FROM reports WHERE device = ? AND knock_at > ? ORDER BY knock_at DESC LIMIT 1'
+            'SELECT knock_at AS at, knock AS mg FROM reports WHERE device = ? AND knock_at > ? AND knock > ?
+             ORDER BY knock_at DESC LIMIT 1'
         );
         $latest = [];
         foreach ($db->query('SELECT DISTINCT device FROM reports ORDER BY device')->fetchAll() as $row) {
@@ -80,7 +103,11 @@ try {
             $any->execute([$row['device']]);
             $located->execute([$row['device']]);
             $position = $located->fetch();
-            $knocked->execute([$row['device'], time() - KNOCK_SHOWN_SECS]);
+            // By number: as text, SQLite would find every knock smaller.
+            $knocked->bindValue(1, $row['device']);
+            $knocked->bindValue(2, time() - KNOCK_SHOWN_SECS, PDO::PARAM_INT);
+            $knocked->bindValue(3, usual_shake($db, $row['device']), PDO::PARAM_INT);
+            $knocked->execute();
             $latest[] = [
                 'device' => $row['device'],
                 'report' => report($any->fetch()),

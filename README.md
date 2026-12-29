@@ -46,7 +46,9 @@ de envío responde `401`, así que el móvil que envía no puede leer posiciones
   con una entrada por móvil en `latest`.
   - `report` es el último informe.
   - `position` es el último informe con posición (o `null`).
-  - `knock` es el último golpe de las últimas 24 horas, `{"at", "mg"}`, o `null`.
+  - `knock` es el último golpe de las últimas 24 horas, `{"at", "mg"}`, o `null`. Solo cuenta si supera lo
+    habitual de ese móvil: la sacudida que solo 1 de cada 20 informes supera en los últimos 7 días. Con
+    menos de 5 días medidos cuentan todos.
   - `setup` son los móviles que se están instalando y aún no han enviado nada: `{"device", "step", "at"}`.
 - `?device=a13&from=…&to=…` (segundos Unix, `to` sin incluir, 32 días como máximo):
   `{"now": …, "reports": […]}`, primero los más antiguos.
