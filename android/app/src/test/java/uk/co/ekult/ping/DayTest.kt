@@ -82,6 +82,14 @@ class DayTest {
         assertNull(dayIn(listOf(report(0, home))).motion)
     }
 
+    @Test
+    fun `the hardest shake of each hour`() {
+        fun moving(minute: Int, peak: Int) =
+            StoredReport(time(9, minute), motionSecs = 60, motionAvg = 100, motionPeak = peak, jolts = 0)
+        val day = dayIn(listOf(moving(10, 1800), moving(15, 4200), moving(20, 1500), quiet(10, 0)))
+        assertEquals(listOf(null, 4200, 0, null), day.peakHours.subList(8, 12))
+    }
+
     private fun quiet(hour: Int, minute: Int, steps: Long = 100, plugged: Boolean = false) = StoredReport(
         time(hour, minute), steps = steps, plugged = plugged, moved = false, unlocks = 0, screenSecs = 0,
     )

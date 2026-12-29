@@ -35,6 +35,8 @@ data class Day(
     val activity: DayActivity?,
     /** Null when the accelerometer was not read, or the app is older than 0.11. */
     val motion: Motion? = null,
+    /** The hardest reading of each hour, in thousandths of g: 0 if not measured, null without reports. */
+    val peakHours: List<Int?> = emptyList(),
 )
 
 /** Times are those of the report that showed it, so up to 5 minutes late. */
@@ -79,6 +81,7 @@ fun dayOf(reports: List<StoredReport>, zone: ZoneId): Day {
         steps = stepsOf(reports),
         activity = activityOf(reports, zone),
         motion = motionOf(reports),
+        peakHours = if (reports.isEmpty()) emptyList() else peakHoursOf(reports, zone),
     )
 }
 
@@ -133,6 +136,15 @@ private fun motionOf(reports: List<StoredReport>): Motion? {
         peak = measured.maxOf { it.motionPeak ?: 0 },
         jolts = measured.sumOf { it.jolts ?: 0 },
     )
+}
+
+private fun peakHoursOf(reports: List<StoredReport>, zone: ZoneId): List<Int?> {
+    val peaks = arrayOfNulls<Int>(24)
+    for (report in reports) {
+        val hour = Instant.ofEpochSecond(report.at).atZone(zone).hour
+        peaks[hour] = maxOf(peaks[hour] ?: 0, report.motionPeak ?: 0)
+    }
+    return peaks.toList()
 }
 
 /** Null when no report says anything about use (sent by the first version of the app). */

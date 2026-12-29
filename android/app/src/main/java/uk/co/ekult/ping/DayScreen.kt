@@ -188,7 +188,10 @@ private fun DaySummary(day: Day) {
             if (activity != null) Figure("en pie", activity.up?.let(::clock) ?: "sin señales", Modifier.weight(1f))
             day.steps?.let { Figure("pasos", "$it", Modifier.weight(1f)) }
         }
-        day.motion?.let { motion ->
+        val motion = day.motion
+        if (motion == null) {
+            Figure("movimiento", "sin medir", Modifier)
+        } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Figure("movimiento medio", preciseText(motion.average), Modifier.weight(1f))
                 Figure("sacudida más fuerte", strengthText(motion.peak), Modifier.weight(1f))

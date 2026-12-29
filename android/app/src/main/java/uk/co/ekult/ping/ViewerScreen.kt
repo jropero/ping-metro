@@ -298,6 +298,7 @@ private fun NowPane(
         PlaceTile(item, now, state, Alert.AWAY in alerts, half, onMap)
     }
     TodayTile(today, now, alerts.any { it in USE_ALERTS }, wide.tap(label = "Ver el día", onClick = onDay))
+    MotionTile(today, wide.tap(label = "Ver el día", onClick = onDay))
 }
 
 @Composable
@@ -334,13 +335,30 @@ private fun TodayTile(today: Day?, now: Long, quiet: Boolean, modifier: Modifier
         activity.firstUse?.takeIf { it != activity.lastUse }?.let { "primera vez ${clock(it)}" },
         activity.up?.let { "en pie ${clock(it)}" },
         today.steps?.let { "$it pasos" },
-        today.motion?.let { "sacudida máxima ${strengthText(it.peak)}" },
     ).joinToString(" · ")
     Tile(
         "última vez que usó el móvil hoy", activity.lastUse?.let { agoText(now - it) } ?: "todavía no", modifier,
         if (quiet) Metro.Red else Metro.Cobalt,
         detail = detail.ifEmpty { null },
     ) { HourBars(activity.hours) }
+}
+
+/** Always there: without it, "not measured" would look like a fault. */
+@Composable
+private fun MotionTile(today: Day?, modifier: Modifier) {
+    val motion = today?.motion
+    if (motion == null) {
+        Tile(
+            "sacudida máxima hoy", if (today == null) "…" else "sin medir", modifier,
+            detail = if (today == null) null else "Solo se mide mientras alguien lleva el móvil.",
+        )
+        return
+    }
+    Tile(
+        "sacudida máxima hoy", strengthText(motion.peak), modifier,
+        detail = "${motion.jolts} de más de ${KNOCK_G.toInt()} g · movimiento medio ${preciseText(motion.average)} · " +
+            "medido ${durationText(motion.secs)}",
+    ) { PeakBars(today.peakHours) }
 }
 
 /** Alerts about one phone at a time. */

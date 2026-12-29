@@ -24,23 +24,46 @@ import androidx.compose.ui.unit.sp
  */
 @Composable
 fun HourBars(hours: List<Hour>) {
-    val active = hours.indices.filter { hours[it].active > 0 }
-    val spoken = if (active.isEmpty()) "Sin actividad" else "Actividad a las ${active.joinToString()} horas"
+    HourBars(hours.map { if (it.reports == 0) null else it.active.toFloat() / it.reports }, "actividad")
+}
+
+/** The top of the scale, the same every day and for every phone so they can be compared. The moto g55 reads no more. */
+private const val PEAK_SCALE_MG = 8_000f
+
+/** The hardest shake of each hour, against the limit for a knock (the line). */
+@Composable
+fun PeakBars(hours: List<Int?>) {
+    HourBars(hours.map { it?.div(PEAK_SCALE_MG) }, "movimiento", limit = KNOCK_G * 1000 / PEAK_SCALE_MG)
+    Text("cada hora, de 0 a 8 g · línea: límite de golpe (${KNOCK_G.toInt()} g)", color = Color.White, fontSize = 16.sp)
+}
+
+/**
+ * [parts] of the full height, one per hour; null = no reports. [what] they show is for the screen reader.
+ * [limit]: height of a line across.
+ */
+@Composable
+fun HourBars(parts: List<Float?>, what: String, limit: Float? = null) {
+    val active = parts.indices.filter { (parts[it] ?: 0f) > 0f }
+    val spoken = if (active.isEmpty()) "Sin $what" else "Con $what a las ${active.joinToString()} horas"
     Column(Modifier.padding(top = 12.dp).semantics { contentDescription = spoken }) {
         Canvas(Modifier.fillMaxWidth().height(56.dp)) {
-            val slot = size.width / hours.size
+            val slot = size.width / parts.size
             val width = slot * 0.75f
             val line = 3.dp.toPx()
             val room = size.height - line
-            hours.forEachIndexed { i, hour ->
+            parts.forEachIndexed { i, part ->
                 val left = i * slot + (slot - width) / 2
-                if (hour.reports == 0) return@forEachIndexed
+                if (part == null) return@forEachIndexed
                 drawRect(Color.White.copy(alpha = 0.5f), Offset(left, room), Size(width, line))
-                if (hour.active > 0) {
+                if (part > 0f) {
                     // At least a visible stub: one short use in an hour is a sign of life.
-                    val height = room * (hour.active.toFloat() / hour.reports).coerceIn(0.15f, 1f)
+                    val height = room * part.coerceIn(0.15f, 1f)
                     drawRect(Color.White, Offset(left, room - height), Size(width, height))
                 }
+            }
+            limit?.let {
+                val y = room * (1 - it)
+                drawLine(Metro.Amber, Offset(0f, y), Offset(size.width, y), 2.dp.toPx())
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
