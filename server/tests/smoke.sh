@@ -138,19 +138,24 @@ query "UPDATE reports SET knock_at = $((now - 90000)) WHERE knock IS NOT NULL RE
 get 'latest with an old knock' 200
 same 'latest: no knock after a day' "$(jq -c '.latest[0].knock' "$site/out")" null
 
-# Only knocks over what is usual for that phone: 100 shakes from 3.01 to 4 g over [days], and then knocks.
+# Only knocks over what is usual for that phone: 100 shakes over [days], from 3 g up in steps of [step], and then knocks.
 usual() {
   php -r '$d = new PDO("sqlite:" . $argv[1]); $d->exec("DELETE FROM reports WHERE device = \"usual\"");
     $q = $d->prepare("INSERT INTO reports (device, id, at, received_at, motion_peak, knock, knock_at) VALUES (\"usual\", ?, ?, 0, ?, ?, ?)");
-    for ($i = 1; $i <= 100; $i++) $q->execute(["u$i", $argv[2] - $i % $argv[3] * 86400, 3000 + $i * 10, null, null]);
-    foreach (array_slice($argv, 4) as $n => $mg) $q->execute(["k$n", $argv[2] - 60 + $n, null, $mg, $argv[2] - 60 + $n]);' "$db" "$now" "$@"
+    for ($i = 1; $i <= 100; $i++) $q->execute(["u$i", $argv[2] - $i % $argv[3] * 86400, 3000 + $i * $argv[4], null, null]);
+    foreach (array_slice($argv, 5) as $n => $mg) $q->execute(["k$n", $argv[2] - 60 + $n, null, $mg, $argv[2] - 60 + $n]);' "$db" "$now" "$@"
   get "knocks: $*" 200
   jq -c '.latest[] | select(.device == "usual") | .knock.mg' "$site/out"
 }
-same 'knock: usual for this phone' "$(usual 6 3900)" null
-same 'knock: over the usual' "$(usual 6 4000)" 4000
-same 'knock: a usual one does not hide the one before' "$(usual 6 9000 3500)" 9000
-same 'knock: too few days to know' "$(usual 3 3100)" 3100
+same 'knock: usual for this phone' "$(usual 6 5 3400)" null
+same 'knock: over the usual' "$(usual 6 5 3500)" 3500
+same 'knock: rough use, under the ceiling' "$(usual 6 50 3900)" null
+same 'knock: rough use, over the ceiling' "$(usual 6 50 4000)" 4000
+same 'knock: a usual one does not hide the one before' "$(usual 6 5 9000 3400)" 9000
+same 'knock: too few days to know' "$(usual 3 5 3100)" 3100
+usual 6 50 3900 3400 > /dev/null
+same 'knock: all of them and the usual, for the app to choose' \
+  "$(jq -c '.latest[] | select(.device == "usual") | [[.knocks[].mg], .usual_shake]' "$site/out")" '[[3400,3900],7750]'
 query "DELETE FROM reports WHERE device = 'usual' RETURNING 1" > /dev/null
 
 # Guest key: one phone only.

@@ -6,6 +6,10 @@ enum class Alert { SILENT, LOW_BATTERY, AWAY, CANNOT_CHECK, NOT_USED_TODAY, IDLE
 /** About her use of the phone (see Quiet.kt): never in the log, which goes to the server. */
 val USE_ALERTS = setOf(Alert.NOT_USED_TODAY, Alert.IDLE, Alert.STOPPED_OUT)
 
+/** Minutes without reports before the alert; set in the app for each phone. */
+val SILENT_CHOICES = listOf(20, 30, 45, 60, 90, 120, 180, 240)
+const val USUAL_SILENT_MINUTES = 30
+
 private const val BATTERY_FINE = 25
 /** She may live in two places. */
 const val MAX_HOMES = 2
@@ -19,9 +23,11 @@ const val CANNOT_CHECK_AFTER_MS = 60 * 60_000L
  * What is wrong now. [before] is the previous answer: an alert ends a bit later than it starts, so
  * a value moving around the limit does not notify again and again.
  */
-fun alertsOf(item: DeviceLatest, now: Long, homes: List<Point>, before: Set<Alert>): Set<Alert> = buildSet {
+fun alertsOf(
+    item: DeviceLatest, now: Long, homes: List<Point>, before: Set<Alert>, silentMinutes: Int = USUAL_SILENT_MINUTES,
+): Set<Alert> = buildSet {
     val report = item.report
-    if (now - report.at > SILENT_AFTER_SECS) add(Alert.SILENT)
+    if (now - report.at > silentMinutes * 60L) add(Alert.SILENT)
 
     val limit = if (Alert.LOW_BATTERY in before) BATTERY_FINE else LOW_BATTERY
     if (report.battery != null && report.battery < limit && report.plugged != true) add(Alert.LOW_BATTERY)

@@ -24,9 +24,12 @@ class AlertsTest {
     fun `all well`() = assertEquals(emptySet<Alert>(), alerts(phone()))
 
     @Test
-    fun `silent after 20 minutes`() {
-        assertEquals(emptySet<Alert>(), alerts(phone(ago = 1200)))
-        assertEquals(setOf(Alert.SILENT), alerts(phone(ago = 1201)))
+    fun `silent after half an hour, or what was chosen`() {
+        assertEquals(emptySet<Alert>(), alerts(phone(ago = 1800)))
+        assertEquals(setOf(Alert.SILENT), alerts(phone(ago = 1801)))
+        fun after(minutes: Int, ago: Long) = alertsOf(phone(ago = ago), now, emptyList(), emptySet(), minutes)
+        assertEquals(emptySet<Alert>(), after(120, 7200))
+        assertEquals(setOf(Alert.SILENT), after(120, 7201))
     }
 
     @Test

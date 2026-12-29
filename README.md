@@ -42,13 +42,15 @@ callados. No hay copia de seguridad.
 `GET https://ekult.co.uk/ping/reports.php`, cabecera `X-Ping-Token: <PING_READ_TOKEN>` (con la clave
 de envío responde `401`, así que el móvil que envía no puede leer posiciones).
 
-- Sin parámetros: `{"now": …, "latest": [{"device", "report", "position", "knock"}], "setup": […]}`,
+- Sin parámetros: `{"now": …, "latest": [{"device", "report", "position", "knock", "knocks", "usual_shake"}], "setup": […]}`,
   con una entrada por móvil en `latest`.
   - `report` es el último informe.
   - `position` es el último informe con posición (o `null`).
   - `knock` es el último golpe de las últimas 24 horas, `{"at", "mg"}`, o `null`. Solo cuenta si supera lo
-    habitual de ese móvil: la sacudida que solo 1 de cada 20 informes supera en los últimos 7 días. Con
+    habitual de ese móvil: la sacudida que solo 1 de cada 20 informes supera en los últimos 7 días. Los de más de 3,9 g cuentan siempre. Con
     menos de 5 días medidos cuentan todos.
+  - `knocks` son todos los golpes de esas 24 horas y `usual_shake` esa sacudida habitual (o `null`): desde
+    la 0.12 elige la app, con el límite puesto en «avisos» para cada móvil.
   - `setup` son los móviles que se están instalando y aún no han enviado nada: `{"device", "step", "at"}`.
 - `?device=a13&from=…&to=…` (segundos Unix, `to` sin incluir, 32 días como máximo):
   `{"now": …, "reports": […]}`, primero los más antiguos.
@@ -64,13 +66,14 @@ Puede haber avisos de varios móviles a la vez. Cada móvil tiene su propio inte
 hasta dos casas, que se añaden mientras ese móvil está allí. Todo eso se guarda en el móvil que recibe,
 así que cada uno configura lo suyo. Comprueba cada 15 minutos y avisa cuando un móvil:
 
-- lleva más de 20 minutos sin enviar nada
+- lleva más de 30 minutos sin enviar nada (se puede cambiar, de 20 minutos a 4 horas)
 - tiene menos del 20 % de batería y no está enchufado
-- no está en ninguna de sus casas
+- no está en ninguna de sus casas (se puede desactivar)
 - no se ha usado ni movido por la mañana (a las 10:30) o durante 5 horas a lo largo del día; los dos
   límites se pueden cambiar
 - está fuera de casa y nadie lo usa ni lo mueve desde hace 45 minutos (en pruebas)
-- ha recibido un golpe fuerte y después se ha quedado quieto (en pruebas)
+- ha recibido un golpe más fuerte de lo normal en ese móvil y después se ha quedado quieto (en pruebas);
+  a partir de 4 g avisa siempre, y ese límite se puede cambiar
 
 También avisa si él mismo no consigue conectar con el servidor. Los golpes solo se detectan mientras
 alguien lleva el móvil encima; que se caiga el móvil también cuenta, y una caída suave no.

@@ -164,6 +164,7 @@ fun ViewerScreen(store: Store, state: PingState) {
                             item, now,
                             homes = state.homes[item.device].orEmpty(),
                             before = store.activeAlerts(item.device),
+                            silentMinutes = state.silentMinutes(item.device),
                         ) + (store.activeAlerts(item.device) intersect USE_ALERTS),
                         offline = problem != null,
                         onSeen = { knock ->
@@ -268,7 +269,7 @@ private fun NowPane(
     val ago = agoText(now - item.report.at)
     val wide = Modifier.fillMaxWidth()
     // Above everything until dismissed; it stays on the day page.
-    item.knock?.takeIf { it.at > (state.seenKnocks[item.device] ?: 0) }?.let { knock ->
+    item.knockToTell(state.knockCeiling(item.device))?.takeIf { it.at > (state.seenKnocks[item.device] ?: 0) }?.let { knock ->
         Tile(
             "golpe fuerte", agoText(now - knock.at), wide.tap(label = "Ver el día", onClick = onDay), Metro.Red, large = true,
             detail = knockText(knock, clock(knock.at)),
@@ -395,10 +396,43 @@ private fun AlertsPane(item: DeviceLatest, store: Store, state: PingState) = Pan
         return@Pane
     }
     val homeless = state.homes[item.device].isNullOrEmpty()
-    AlertRow("sin datos", "Si pasa más de ${SILENT_AFTER_SECS / 60} minutos sin enviar.")
-    AlertRow("golpe fuerte (en pruebas)", "Si recibe un golpe y después se queda quieto.")
+    AlertRow("sin datos", "Si deja de enviar durante un tiempo.")
+    val silent = state.silentMinutes(item.device)
+    fun silent(minutes: Int?) = minutes?.let {
+        {
+            store.setSilentMinutes(item.device, it)
+            AlertReceiver.start(context)
+        }
+    }
+    Stepper(
+        "sin enviar durante más de", durationText(silent * 60L),
+        less = silent(SILENT_CHOICES.lastOrNull { it < silent }), more = silent(SILENT_CHOICES.firstOrNull { it > silent }),
+    )
+    AlertRow(
+        "golpe fuerte (en pruebas)",
+        "Si recibe un golpe más fuerte de lo normal y después se queda quieto. " + when (val usual = item.usualShake) {
+            null -> "Aún no se sabe qué es lo normal en este móvil: avisa de todos."
+            else -> "Lo normal en este móvil: hasta ${strengthText(usual)}."
+        },
+    )
+    val ceiling = state.knockCeiling(item.device)
+    fun ceiling(new: Int) = new.takeIf { it in CEILING_CHOICES }?.let {
+        {
+            store.setKnockCeiling(item.device, it)
+            AlertReceiver.start(context)
+        }
+    }
+    Stepper(
+        "avisar siempre de golpes desde", if (ceiling == CEILING_CHOICES.first) "$ceiling g (todos)" else "$ceiling g",
+        less = ceiling(ceiling - 1), more = ceiling(ceiling + 1),
+    )
     AlertRow("batería baja", "Si baja del $LOW_BATTERY % y no está enchufado.")
-    AlertRow("fuera de casa", if (homeless) "Falta decir dónde está su casa." else "Si el móvil no está en ninguna de sus casas.", homeless)
+    val awayOn = item.device !in state.awayMuted
+    MetroSwitch("avisarme si está fuera de casa", awayOn) {
+        store.setAwayAlert(item.device, it)
+        AlertReceiver.start(context)
+    }
+    if (awayOn) Body(if (homeless) "Falta decir dónde está su casa." else "Si el móvil no está en ninguna de sus casas.", warning = homeless)
     val limits = state.useLimits[item.device] ?: UseLimits()
     fun change(new: UseLimits) {
         store.setUseLimits(item.device, new)

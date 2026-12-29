@@ -37,7 +37,16 @@ data class PingState(
     val useLimits: Map<String, UseLimits>,
     /** The last knock dismissed from the main page, by phone. */
     val seenKnocks: Map<String, Long>,
-)
+    /** From how many g a knock is always told, by phone; [USUAL_CEILING] if missing. */
+    val knockCeilings: Map<String, Int>,
+    /** By phone; [USUAL_SILENT_MINUTES] if missing. */
+    val silentLimits: Map<String, Int>,
+    /** Phones whose leaving home is shown but not notified. */
+    val awayMuted: Set<String>,
+) {
+    fun silentMinutes(device: String) = silentLimits[device] ?: USUAL_SILENT_MINUTES
+    fun knockCeiling(device: String) = knockCeilings[device] ?: USUAL_CEILING
+}
 
 /** Settings and last results, kept in SharedPreferences and shared by the service and the screen. */
 class Store private constructor(context: Context) {
@@ -126,6 +135,12 @@ class Store private constructor(context: Context) {
     fun setNotifiedKnock(device: String, at: Long) = prefs.edit { putLong("$NOTIFIED_KNOCK$device", at) }
 
     fun knockSeen(device: String, knock: Knock) = update { putLong("$SEEN_KNOCK$device", knock.at) }
+
+    fun setAwayAlert(device: String, on: Boolean) = update { putBoolean("$AWAY_MUTED$device", !on) }
+
+    fun setSilentMinutes(device: String, minutes: Int) = update { putInt("$SILENT$device", minutes) }
+
+    fun setKnockCeiling(device: String, ceiling: Int) = update { putInt("$CEILING$device", ceiling) }
 
     fun setUseLimits(device: String, limits: UseLimits) = update { putString("$LIMITS$device", limitsText(limits)) }
 
@@ -227,12 +242,18 @@ class Store private constructor(context: Context) {
         sendOnly = prefs.getBoolean("sendOnly", false),
         startWhenReady = prefs.getBoolean("startWhenReady", false),
         seenKnocks = byDevice(SEEN_KNOCK) { it as? Long },
+        knockCeilings = byDevice(CEILING) { it as? Int },
+        silentLimits = byDevice(SILENT) { it as? Int },
+        awayMuted = byDevice(AWAY_MUTED) { it as? Boolean }.filterValues { it }.keys,
         useLimits = byDevice(LIMITS) { limitsOf(it as? String) },
     )
 
     companion object {
         private const val SEEN_KNOCK = "seenKnock-"
 
+        private const val AWAY_MUTED = "awayMuted-"
+        private const val SILENT = "silentMinutes-"
+        private const val CEILING = "knockCeiling-"
         private const val HOMES = "homes-"
         private const val LIMITS = "limits-"
         private const val ALERTS = "alerts-"

@@ -69,7 +69,7 @@ class AlertReceiver : BroadcastReceiver() {
         val item = latest.latest.find { it.device == device }
         val now = latest.now
         val zone = ZoneId.systemDefault()
-        val basic = item?.let { alertsOf(it, now, state.homes[device].orEmpty(), before) }.orEmpty()
+        val basic = item?.let { alertsOf(it, now, state.homes[device].orEmpty(), before, state.silentMinutes(device)) }.orEmpty()
         // While it is silent nothing new is known about its use.
         val wanted = limits.on || limits.stoppedOut
         val quiet = if (item == null || !wanted || Alert.SILENT in basic) null else quiet(store, state, device, now)
@@ -88,13 +88,16 @@ class AlertReceiver : BroadcastReceiver() {
         // The tag keeps the phones' notifications apart.
         val manager = context.getSystemService(NotificationManager::class.java)
         (before - alerts).forEach { manager.cancel(device, it.notificationId) }
+        // Still an active alert: the main page shows it, and "stopped while out" needs it.
+        val muted = if (device in state.awayMuted) setOf(Alert.AWAY) else emptySet()
+        muted.forEach { manager.cancel(device, it.notificationId) }
         if (!visible) return alerts
-        (alerts - before).forEach {
+        (alerts - before - muted).forEach {
             val text = if (quiet != null && it in USE_ALERTS) useAlertText(it, quiet, now, zone) else alertText(it, item, now)
             manager.notify(device, it.notificationId, notification(context, device, text))
         }
         // Something that happened, not a state: told once. Never in the log.
-        val knock = item?.knock
+        val knock = item?.knockToTell(state.knockCeiling(device))
         if (knock != null && isNewKnock(knock, store.notifiedKnock(device), state.seenKnocks[device])) {
             store.setNotifiedKnock(device, knock.at)
             manager.notify(device, KNOCK_ID, notification(context, "$device: golpe fuerte", knockText(knock, clock(knock.at))))

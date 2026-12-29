@@ -52,4 +52,30 @@ class LatestTest {
         assertNull(knock(""))
         assertEquals("13,6 g", strengthText(13600))
     }
+
+    @Test
+    fun `only knocks over the usual or the ceiling are told`() {
+        fun told(usual: Int?, ceiling: Int, vararg mg: Int) = DeviceLatest(
+            "a13", StoredReport(at = 9), knocks = mg.mapIndexed { i, it -> Knock(100L - i, it) }, usualShake = usual,
+        ).knockToTell(ceiling)?.mg
+        assertEquals(null, told(3400, 4, 3300))
+        assertEquals(3500, told(3400, 4, 3500))
+        assertEquals(null, told(7000, 6, 5500))
+        assertEquals(6000, told(7000, 6, 6000))
+        // A usual one does not hide the one before.
+        assertEquals(9000, told(7000, 6, 3300, 9000))
+        // Not known yet, or everything asked for.
+        assertEquals(3100, told(null, 10, 3100))
+        assertEquals(3000, told(7000, 3, 3000))
+        // An older server.
+        assertEquals(Knock(7, 3100), DeviceLatest("a13", StoredReport(at = 9), knock = Knock(7, 3100)).knockToTell(4))
+    }
+
+    @Test
+    fun `reads knocks and the usual shake`() {
+        val item = Latest.parse(
+            """{"now":9,"latest":[{"device":"a13","report":{"at":8},"position":null,"knock":null,"knocks":[{"at":7,"mg":3100}],"usual_shake":3400}]}""",
+        ).latest[0]
+        assertEquals(listOf(Knock(7, 3100)) to 3400, item.knocks to item.usualShake)
+    }
 }

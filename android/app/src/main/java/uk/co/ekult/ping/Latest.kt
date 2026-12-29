@@ -34,9 +34,30 @@ data class DeviceLatest(
     val report: StoredReport,
     /** The newest report that has a position; older than [report] when there was no fix since. */
     val position: StoredReport? = null,
-    /** The newest of the last 24 hours. */
+    /** The newest of the last 24 hours, chosen by the server: see [knockToTell]. */
     val knock: Knock? = null,
-)
+    /** All of the last 24 hours, newest first; null from a server older than the app. */
+    val knocks: List<Knock>? = null,
+    /** The shake only 1 in 20 of its reports goes over; null until enough days are measured. */
+    @SerialName("usual_shake") val usualShake: Int? = null,
+) {
+    /**
+     * The newest one worth an alert: over what is usual for this phone, or from [ceiling] g up whatever is
+     * usual, so that rough use never hides a fall.
+     */
+    fun knockToTell(ceiling: Int): Knock? {
+        if (knocks == null) return knock
+        val limit = minOf(usualShake ?: 0, ceiling * 1000 - CEILING_MARGIN_MG)
+        return knocks.filter { it.mg > limit }.maxByOrNull { it.at }
+    }
+}
+
+/** A sensor that reaches exactly 4 g may read slightly less. */
+private const val CEILING_MARGIN_MG = 100
+
+/** In g. The lowest is where knocks start, so with it all of them are told. */
+val CEILING_CHOICES = KNOCK_G.toInt()..10
+const val USUAL_CEILING = 4
 
 /** A phone that accepted its invitation but has not sent anything yet. */
 @Serializable
@@ -62,7 +83,7 @@ fun parseHistory(text: String): List<StoredReport> =
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** Four missed reports. */
+/** Four missed reports: a gap in what is known. The alert waits longer, see [SILENT_CHOICES]. */
 const val SILENT_AFTER_SECS = 20 * 60L
 const val LOW_BATTERY = 20
 
