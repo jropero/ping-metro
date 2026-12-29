@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
@@ -135,12 +136,19 @@ fun ViewerScreen(store: Store, state: PingState) {
     val context = LocalContext.current
     val pivot = rememberPivotState(PAGES.size)
     var menu by remember { mutableStateOf(false) }
+    var mapOpen by remember { mutableStateOf(false) }
+    val onDay = pivot.page == DAY_PAGE
+    val dayShown = pivot.shown.mod(PAGES.size) == DAY_PAGE
+    // The day page always starts with the list, also after leaving the app.
+    LifecycleStartEffect(Unit) { onStopOrDispose { mapOpen = false } }
+    LaunchedEffect(onDay, dayShown) { if (!onDay && !dayShown) mapOpen = false }
     val data = received
     val item = data?.let { pick(it.latest.latest) }
     val now = data?.let { it.latest.now + (elapsed - it.at).coerceAtLeast(0) / 1000 } ?: 0
     val position = item?.position?.point()
     val todayOfItem = today?.takeIf { it.device == item?.device && it.date == LocalDate.now() }?.day
     BackHandler(pivot.page != 0) { pivot.go(0) }
+    BackHandler(mapOpen && onDay) { mapOpen = false }
     BackHandler(menu) { menu = false }
 
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -182,6 +190,8 @@ fun ViewerScreen(store: Store, state: PingState) {
                             state.readToken, item.device, date,
                             known = todayOfItem.takeIf { date == LocalDate.now() },
                             refresh = refresh,
+                            mapOpen = mapOpen,
+                            onOpenMap = { mapOpen = true },
                             onDate = { epochDay = it.toEpochDay() },
                         )
                     }
@@ -197,8 +207,16 @@ fun ViewerScreen(store: Store, state: PingState) {
         AppBar(
             listOf(
                 BarAction(R.drawable.ic_refresh, "actualizar") { refresh++ },
-                BarAction(R.drawable.ic_pin, "mapas", enabled = position != null) {
-                    if (position != null) context.openMap(position, item.device)
+                if (mapOpen && onDay) {
+                    BarAction(R.drawable.ic_list, "lista") { mapOpen = false }
+                } else {
+                    BarAction(R.drawable.ic_pin, "mapa", enabled = item != null) {
+                        if (!onDay) {
+                            epochDay = LocalDate.now().toEpochDay()
+                            pivot.go(DAY_PAGE)
+                        }
+                        mapOpen = true
+                    }
                 },
             ),
             onMore = { menu = !menu },

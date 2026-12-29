@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import kotlinx.coroutines.withContext
 
 private val SPANISH: Locale = Locale.forLanguageTag("es-ES")
 private val DATE = DateTimeFormatter.ofPattern("EEE d MMM", SPANISH)
+private const val NO_ROUTE = "Ese día no hay ubicaciones."
 private const val DAYS_KEPT = KEEP_SECS / 86_400
 private val TIME = DateTimeFormatter.ofPattern("H:mm", SPANISH)
 
@@ -70,14 +72,25 @@ private suspend fun loadBaseline(token: String, device: String): Fetched<Baselin
 }
 
 /**
- * One day of one phone: the route on a map, then activity, stops and gaps.
+ * One day of one phone: activity, stops and gaps. The route's map takes their place when asked for.
  * [known] is shown until the server answers.
  */
 @Composable
-fun DayPane(token: String, device: String, date: LocalDate, known: Day?, refresh: Int, onDate: (LocalDate) -> Unit) {
+fun DayPane(
+    token: String,
+    device: String,
+    date: LocalDate,
+    known: Day?,
+    refresh: Int,
+    mapOpen: Boolean,
+    onOpenMap: () -> Unit,
+    onDate: (LocalDate) -> Unit,
+) {
     var fetched by remember(device, date) { mutableStateOf<Fetched<Day>?>(known?.let { Fetched.Ok(it) }) }
     var focus by remember(device, date) { mutableStateOf<Point?>(null) }
     var settled by remember { mutableStateOf(false) }
+    // Kept here so that the list is where it was after closing the map.
+    val list = rememberLazyListState()
     LaunchedEffect(token, device, date, refresh) {
         val answer = loadDay(token, device, date)
         // A failed refresh does not take away what is on screen; the viewer already says so.
@@ -88,15 +101,27 @@ fun DayPane(token: String, device: String, date: LocalDate, known: Day?, refresh
         delay(PIVOT_MS)
         settled = true
     }
+    // Opened again from the bar, the map shows the whole route.
+    LaunchedEffect(mapOpen) { if (!mapOpen) focus = null }
     val day = (fetched as? Fetched.Ok)?.data
 
     Column(Modifier.fillMaxSize()) {
         DateRow(date, onDate)
-        Box(Modifier.fillMaxWidth().weight(0.8f).background(Metro.Bar)) {
-            if (settled) RouteMap(day, focus, Modifier.fillMaxSize())
+        if (mapOpen) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp).background(Metro.Bar)) {
+                when {
+                    !settled -> Unit
+                    fetched == null || !day?.route.isNullOrEmpty() -> RouteMap(day, focus, Modifier.fillMaxSize())
+                    else -> Box(Modifier.padding(GUTTER)) {
+                        if (day == null) Body("Sin conexión con el servidor.", warning = true) else Body(NO_ROUTE)
+                    }
+                }
+            }
+            return@Column
         }
         LazyColumn(
             Modifier.fillMaxWidth().weight(1f),
+            state = list,
             contentPadding = PaddingValues(GUTTER, 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -112,14 +137,17 @@ fun DayPane(token: String, device: String, date: LocalDate, known: Day?, refresh
                 val stops = day.moments.filterIsInstance<Moment.Stop>()
                 items(day.moments) { moment ->
                     when (moment) {
-                        is Moment.Stop -> MomentRow(moment, "${stops.indexOf(moment) + 1}", null) { focus = moment.center }
+                        is Moment.Stop -> MomentRow(moment, "${stops.indexOf(moment) + 1}", null) {
+                            focus = moment.center
+                            onOpenMap()
+                        }
                         is Moment.Hit -> HitRow(moment)
                         is Moment.Gap -> MomentRow(moment, null, "sin avisos", null)
                     }
                 }
                 item {
                     when {
-                        day.route.isEmpty() -> Body("Ese día no hay ubicaciones.")
+                        day.route.isEmpty() -> Body(NO_ROUTE)
                         stops.isEmpty() -> Body("Sin paradas de más de 10 minutos.")
                     }
                 }
@@ -259,7 +287,7 @@ private fun Figure(label: String, value: String, modifier: Modifier) {
     }
 }
 
-/** A stop carries its number on the map; tapping it moves the map there. A gap has no place. */
+/** A stop carries its number on the map; tapping it opens the map there. A gap has no place. */
 @Composable
 private fun MomentRow(moment: Moment, number: String?, note: String?, onClick: (() -> Unit)?) {
     val row = Modifier.fillMaxWidth().heightIn(min = 56.dp)

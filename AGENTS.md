@@ -32,7 +32,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
   - Both roles: `Notices` (channels, whether notifications can be seen).
   - Set up by link: `InviteScreen` (consent, then the key), `SenderScreen` (permissions; starts by itself).
   - Sender: `PingService` (reports), `ReportReceiver` (alarm every 5 min; starts the service only if it is not running, as every start posts the notification again), `BackupJob` (a job Android repeats every 15 min and keeps after a reboot, for when the alarms stop), `HelpNotice` (asks her to fix permissions, location or battery limits), `ActivityMonitor` (sensors, unlocks), `RestartReceiver` (reboot, app update).
-  - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen`, `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
+  - Viewer: `ViewerScreen` (loads the data; pages ahora | día | avisos), `DayScreen` (its map only opens from the bar's «mapa» or by tapping a stop: decided by the user, 2026-12-29), `RouteMap` (MapLibre + OpenFreeMap, no key), `HourBars`, `AlertReceiver` (checks every 15 min).
   - Look: Windows Phone "Metro", always black. `Metro` (colours, Selawik font, tiles, tilt, app bar), `Pivot` (endless swipe between pages), `Ui` (text and buttons, also used by the sender). Reference: `docs/metro-ui.md` in the sibling project basel-transit.
 
 ## Traps
@@ -74,6 +74,7 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - v0.10 published (2026-12-28, on the g55 as a debug build; the release build has not run on a phone yet): survives a lost alarm, and a position search that never answers. **Install this or later on the Samsung, never an earlier one.**
 - v0.11 published (2026-12-29): movement measured, with bars per hour and the 7-day baseline; its release build runs on the g50, the g55 has the same code as a debug build. First real walk (g50, 1 min): 2.4 g at most. A restart of the app loses what was measured since the last report. **Install this or later on the Samsung**, for its own baseline. The device `test` on the server is invented data.
 - v0.12 published (2026-12-29): only the viewer changes (knock ceiling, silence limit and "away" switch per phone in «avisos»). The knock filter has not worked on real data yet: it needs 5 days measured.
+- v0.13 published (2026-12-29): only the viewer changes («día» always starts with the list; the bar's «mapa» opens the day's map inside the app). Tried on the g55 as a debug build; the release build has not run on a phone yet.
 - On the Samsung, during the installation call: Settings > Battery > Background usage limits > «Never sleeping apps» > add Ping. The app cannot do or check this itself. «Forzar detención» and a phone that is off still stop it: only the viewer's silence alert tells.
 - Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
 - Fewer GPS starts: a tilt alone no longer counts (2026-12-27, on the g55 since 14:45, not yet measured). To do after measuring it: none while on the same Wi-Fi. Plan in [IDEAS.md](IDEAS.md).
