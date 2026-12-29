@@ -334,6 +334,7 @@ private fun TodayTile(today: Day?, now: Long, quiet: Boolean, modifier: Modifier
         activity.firstUse?.takeIf { it != activity.lastUse }?.let { "primera vez ${clock(it)}" },
         activity.up?.let { "en pie ${clock(it)}" },
         today.steps?.let { "$it pasos" },
+        today.motion?.let { "sacudida máxima ${strengthText(it.peak)}" },
     ).joinToString(" · ")
     Tile(
         "última vez que usó el móvil hoy", activity.lastUse?.let { agoText(now - it) } ?: "todavía no", modifier,

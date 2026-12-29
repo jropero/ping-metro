@@ -28,6 +28,11 @@ data class Report(
     /** See [Knock]. */
     val knock: Int? = null,
     @SerialName("knock_at") val knockAt: Long? = null,
+    /** See [Motion]; missing when the accelerometer was not read. */
+    @SerialName("motion_secs") val motionSecs: Long? = null,
+    @SerialName("motion_avg") val motionAvg: Int? = null,
+    @SerialName("motion_peak") val motionPeak: Int? = null,
+    val jolts: Int? = null,
 ) {
     fun toJson(): String = json.encodeToString(serializer(), this)
 

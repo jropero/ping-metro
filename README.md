@@ -27,6 +27,7 @@ o la compartida `PING_TOKEN`.
 | `screen_secs` | no | segundos de uso (pantalla encendida y desbloqueada) desde el informe anterior |
 | `version` | no | código de versión de la app |
 | `knock`, `knock_at` | no | golpe fuerte seguido de quietud (en pruebas): máximo en milésimas de g, y cuándo; los dos o ninguno |
+| `motion_secs`, `motion_avg`, `motion_peak`, `jolts` | no | movimiento desde el informe anterior, para calibrar los golpes: segundos medidos con el acelerómetro, movimiento medio (0 es quieto) y máximo (1000 es quieto) en milésimas de g, y veces que pasó de 3 g; los cuatro o ninguno. Faltan si nadie llevaba el móvil |
 
 `200` significa guardado (`duplicate: true` si ya lo estaba). Con `400`, `401` y `413` no sirve
 reintentar; con `500` y `503` puede que sí.
@@ -54,7 +55,8 @@ de envío responde `401`, así que el móvil que envía no puede leer posiciones
 
 Es la misma app, con «Ver la ubicación de otro» y `PING_READ_TOKEN`. Páginas: «ahora» (el último
 informe, y el último golpe fuerte durante 24 horas o hasta quitarlo), «día» (recorrido, paradas,
-actividad y golpes) y «avisos».
+actividad, movimiento y golpes, y un botón que calcula el movimiento normal de ese móvil con los
+últimos 7 días) y «avisos».
 
 Puede haber avisos de varios móviles a la vez. Cada móvil tiene su propio interruptor, sus límites y
 hasta dos casas, que se añaden mientras ese móvil está allí. Todo eso se guarda en el móvil que recibe,

@@ -14,7 +14,7 @@ class KnockDetectorTest {
         repeat((secs * 50).toInt()) {
             now += 20
             val g = level + if (it % 2 == 0) shake else -shake
-            detector.add(now, 0f, 0f, (g * GRAVITY).toFloat())?.let { mg -> found += now to mg }
+            detector.add(now, (g * GRAVITY).toFloat())?.let { mg -> found += now to mg }
         }
     }
 

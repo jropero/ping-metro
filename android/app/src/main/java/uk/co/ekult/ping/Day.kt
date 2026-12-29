@@ -33,6 +33,8 @@ data class Day(
     /** Null when the phone sent no step counts. */
     val steps: Long?,
     val activity: DayActivity?,
+    /** Null when the accelerometer was not read, or the app is older than 0.11. */
+    val motion: Motion? = null,
 )
 
 /** Times are those of the report that showed it, so up to 5 minutes late. */
@@ -76,6 +78,7 @@ fun dayOf(reports: List<StoredReport>, zone: ZoneId): Day {
         moments = (stopsOf(located) + gaps + hits).sortedBy { it.from },
         steps = stepsOf(reports),
         activity = activityOf(reports, zone),
+        motion = motionOf(reports),
     )
 }
 
@@ -118,6 +121,19 @@ private fun stepsOf(reports: List<StoredReport>): Long? {
 }
 
 private fun stepsBetween(before: Long, after: Long) = if (after >= before) after - before else after
+
+/** The whole day as one: the average counts each report for the time it measured. */
+private fun motionOf(reports: List<StoredReport>): Motion? {
+    val measured = reports.filter { (it.motionSecs ?: 0) > 0 }
+    if (measured.isEmpty()) return null
+    val secs = measured.sumOf { it.motionSecs ?: 0 }
+    return Motion(
+        secs = secs,
+        average = (measured.sumOf { (it.motionSecs ?: 0) * (it.motionAvg ?: 0) } / secs).toInt(),
+        peak = measured.maxOf { it.motionPeak ?: 0 },
+        jolts = measured.sumOf { it.jolts ?: 0 },
+    )
+}
 
 /** Null when no report says anything about use (sent by the first version of the app). */
 private fun activityOf(reports: List<StoredReport>, zone: ZoneId): DayActivity? {

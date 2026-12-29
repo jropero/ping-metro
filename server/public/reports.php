@@ -9,7 +9,8 @@ require __DIR__ . '/common.php';
 const KNOCK_SHOWN_SECS = 86400;
 const MAX_RANGE_SECS = 32 * 86400;
 const COLUMNS = 'id, at, received_at, lat, lon, accuracy, battery, charging, steps,
-    plugged, moved, unlocks, screen_secs, version, knock, knock_at';
+    plugged, moved, unlocks, screen_secs, version, knock, knock_at,
+    motion_secs, motion_avg, motion_peak, jolts';
 
 /** Unix seconds from the query string. */
 function seconds(string $name): int

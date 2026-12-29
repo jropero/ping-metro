@@ -9,6 +9,7 @@ import android.hardware.SensorManager
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import kotlin.math.sqrt
 
 private const val AFTER_STEP_MS = 2 * 60_000L
 
@@ -28,6 +29,7 @@ class KnockWatch(context: Context, private val onKnock: (Knock) -> Unit, private
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:knock")
         .apply { setReferenceCounted(false) }
     private var detector = KnockDetector()
+    private val meter = MotionMeter()
     private var on = false
     private var walked = false
     private var until = 0L
@@ -36,7 +38,10 @@ class KnockWatch(context: Context, private val onKnock: (Knock) -> Unit, private
     private val listener = object : SensorEventListener {
         override fun onSensorChanged(event: SensorEvent) {
             val now = SystemClock.elapsedRealtime()
-            val mg = detector.add(now, event.values[0], event.values[1], event.values[2])
+            val (x, y, z) = event.values
+            val size = sqrt(x * x + y * y + z * z)
+            meter.add(now, size)
+            val mg = detector.add(now, size)
             if (mg != null) onKnock(Knock(System.currentTimeMillis() / 1000, mg))
             if (now >= until && !detector.pending) end() else if (now >= renewAt) renew(now)
         }
@@ -48,6 +53,9 @@ class KnockWatch(context: Context, private val onKnock: (Knock) -> Unit, private
         walked = true
         watchFor(AFTER_STEP_MS)
     }
+
+    /** What the readings showed since the last call. */
+    fun takeMotion(): Motion? = meter.take()
 
     fun motion() = watchFor(AFTER_MOTION_MS)
 

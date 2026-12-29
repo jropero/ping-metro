@@ -73,6 +73,15 @@ class DayTest {
         )
     }
 
+    @Test
+    fun `movement of the day counts each report for its time`() {
+        fun moving(minute: Int, secs: Long, avg: Int, peak: Int, jolts: Int) = report(minute, home)
+            .copy(motionSecs = secs, motionAvg = avg, motionPeak = peak, jolts = jolts)
+        val day = dayIn(listOf(moving(0, 300, 100, 2500, 0), report(5, home), moving(10, 100, 500, 4200, 3)))
+        assertEquals(Motion(400, 200, 4200, 3), day.motion)
+        assertNull(dayIn(listOf(report(0, home))).motion)
+    }
+
     private fun quiet(hour: Int, minute: Int, steps: Long = 100, plugged: Boolean = false) = StoredReport(
         time(hour, minute), steps = steps, plugged = plugged, moved = false, unlocks = 0, screenSecs = 0,
     )

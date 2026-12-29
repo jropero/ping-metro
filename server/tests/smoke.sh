@@ -115,20 +115,22 @@ get 'history: bad range' 400 -d device=a13 -d from=5 -d to=5
 get 'history: range too long' 400 -d device=a13 -d from=0 -d to=9999999
 
 # Activity fields
-active="{$base,\"id\":\"report-0003\",\"plugged\":true,\"moved\":false,\"unlocks\":2,\"screen_secs\":95,\"knock\":4100,\"knock_at\":$now}"
+active="{$base,\"id\":\"report-0003\",\"plugged\":true,\"moved\":false,\"unlocks\":2,\"screen_secs\":95,\"knock\":4100,\"knock_at\":$now,\"motion_secs\":240,\"motion_avg\":180,\"motion_peak\":2900,\"jolts\":0}"
 url="$send_url"
 post 'activity report' 200 "$active"
 post 'bad moved' 400 "{$base,\"id\":\"report-0004\",\"moved\":1}"
 post 'bad plugged' 400 "{$base,\"id\":\"report-0004\",\"plugged\":\"yes\"}"
 post 'bad unlocks' 400 "{$base,\"id\":\"report-0004\",\"unlocks\":-1}"
 post 'knock without its time' 400 "{$base,\"id\":\"report-0004\",\"knock\":4100}"
+post 'movement incomplete' 400 "{$base,\"id\":\"report-0004\",\"motion_secs\":240,\"motion_peak\":2900}"
+post 'bad jolts' 400 "{$base,\"id\":\"report-0004\",\"jolts\":-1}"
 post 'bad version' 400 "{$base,\"id\":\"report-0004\",\"version\":0}"
 post 'bad screen_secs' 400 "{$base,\"id\":\"report-0004\",\"screen_secs\":1.5}"
 url="$read_url"
 get 'activity in the history' 200 "${range[@]}"
 same 'activity values' \
-  "$(jq -c '.reports[] | select(.id == "report-0003") | [.plugged, .moved, .unlocks, .screen_secs, .knock, .knock_at - '"$now"']' "$site/out")" \
-  '[true,false,2,95,4100,0]'
+  "$(jq -c '.reports[] | select(.id == "report-0003") | [.plugged, .moved, .unlocks, .screen_secs, .knock, .knock_at - '"$now"', .motion_secs, .motion_avg, .motion_peak, .jolts]' "$site/out")" \
+  '[true,false,2,95,4100,0,240,180,2900,0]'
 
 get 'latest with a knock' 200
 same 'latest: newest knock' "$(jq -c '.latest[0].knock | [.mg, .at - '"$now"']' "$site/out")" '[4100,0]'

@@ -216,6 +216,10 @@ class PingService : Service() {
                 version = packageManager.getPackageInfo(packageName, 0).longVersionCode,
                 knock = seen.knock?.mg,
                 knockAt = seen.knock?.at,
+                motionSecs = seen.motion?.secs,
+                motionAvg = seen.motion?.average,
+                motionPeak = seen.motion?.peak,
+                jolts = seen.motion?.jolts,
             ),
         )
         // Never log the position itself.

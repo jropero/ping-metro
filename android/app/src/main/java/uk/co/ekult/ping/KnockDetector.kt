@@ -3,7 +3,6 @@ package uk.co.ekult.ping
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
-import kotlin.math.sqrt
 
 /** A hard knock after which the phone lay still. [mg]: thousandths of g at the peak; resting is 1000. */
 @Serializable
@@ -11,8 +10,11 @@ data class Knock(val at: Long, val mg: Int)
 
 fun strengthText(mg: Int): String = "%.1f g".format(Locale.forLanguageTag("es-ES"), mg / 1000.0)
 
+/** For averages, which are often under 0.1 g. */
+fun preciseText(mg: Int): String = "%.2f g".format(Locale.forLanguageTag("es-ES"), mg / 1000.0)
+
 const val GRAVITY = 9.80665f
-private const val KNOCK_G = 3f
+const val KNOCK_G = 3f
 
 /** Bouncing and rolling right after the knock says nothing yet. */
 private const val SETTLE_MS = 2_000L
@@ -41,9 +43,8 @@ class KnockDetector {
     var pending = false
         private set
 
-    /** One reading in m/s², [now] in any milliseconds. Gives the peak in thousandths of g once confirmed. */
-    fun add(now: Long, x: Float, y: Float, z: Float): Int? {
-        val size = sqrt(x * x + y * y + z * z)
+    /** One reading of [size] in m/s², in any direction, [now] in any milliseconds. Gives the peak in thousandths of g once confirmed. */
+    fun add(now: Long, size: Float): Int? {
         if (size >= KNOCK_G * GRAVITY) {
             peak = if (pending) maxOf(peak, size) else size
             pending = true

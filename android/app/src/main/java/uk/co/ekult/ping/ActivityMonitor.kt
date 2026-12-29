@@ -18,7 +18,14 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 
 /** [moved]: somebody at least touched the phone. [travelled]: it may be going somewhere, which a tilt does not tell. */
-data class Seen(val steps: Long?, val moved: Boolean, val travelled: Boolean, val use: Use, val knock: Knock? = null) {
+data class Seen(
+    val steps: Long?,
+    val moved: Boolean,
+    val travelled: Boolean,
+    val use: Use,
+    val knock: Knock? = null,
+    val motion: Motion? = null,
+) {
     /** Whether the last position may be wrong now. Without the motion sensor, "not travelled" means nothing. */
     fun mayBeElsewhere(lastSteps: Long?, noticesMovement: Boolean) =
         travelled || steps != lastSteps || !noticesMovement
@@ -116,7 +123,7 @@ class ActivityMonitor(private val context: Context, onKnock: () -> Unit) {
 
     /** What was seen since the last call. */
     fun take(): Seen {
-        val seen = Seen(steps, moved, travelled, use.take(SystemClock.elapsedRealtime()), knock)
+        val seen = Seen(steps, moved, travelled, use.take(SystemClock.elapsedRealtime()), knock, knocks.takeMotion())
         knock = null
         moved = false
         travelled = false

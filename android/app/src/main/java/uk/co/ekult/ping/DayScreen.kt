@@ -60,6 +60,15 @@ suspend fun loadDay(token: String, device: String, date: LocalDate): Fetched<Day
     }
 }
 
+private suspend fun loadBaseline(token: String, device: String): Fetched<Baseline?> = withContext(Dispatchers.IO) {
+    val now = System.currentTimeMillis() / 1000
+    when (val answer = fetchHistory(token, device, now - KEEP_SECS, now + 1)) {
+        is Fetched.Ok -> Fetched.Ok(baselineOf(answer.data, ZoneId.systemDefault()))
+        Fetched.BadToken -> Fetched.BadToken
+        Fetched.Failed -> Fetched.Failed
+    }
+}
+
 /**
  * One day of one phone: the route on a map, then activity, stops and gaps.
  * [known] is shown until the server answers.
@@ -114,6 +123,7 @@ fun DayPane(token: String, device: String, date: LocalDate, known: Day?, refresh
                         stops.isEmpty() -> Body("Sin paradas de más de 10 minutos.")
                     }
                 }
+                item { BaselineBlock(token, device) }
             }
         }
     }
@@ -157,7 +167,7 @@ private fun RoundButton(direction: Int, spoken: String, enabled: Boolean, onClic
 @Composable
 private fun DaySummary(day: Day) {
     val activity = day.activity
-    if (activity == null && day.steps == null) return
+    if (activity == null && day.steps == null && day.motion == null) return
     Column(
         Modifier.fillMaxWidth().background(Metro.Cobalt).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -178,8 +188,64 @@ private fun DaySummary(day: Day) {
             if (activity != null) Figure("en pie", activity.up?.let(::clock) ?: "sin señales", Modifier.weight(1f))
             day.steps?.let { Figure("pasos", "$it", Modifier.weight(1f)) }
         }
+        day.motion?.let { motion ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Figure("movimiento medio", preciseText(motion.average), Modifier.weight(1f))
+                Figure("sacudida más fuerte", strengthText(motion.peak), Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Figure("sacudidas de más de ${KNOCK_G.toInt()} g", "${motion.jolts}", Modifier.weight(1f))
+                Figure("tiempo medido", durationText(motion.secs), Modifier.weight(1f))
+            }
+        }
         activity?.let { HourBars(it.hours) }
     }
+}
+
+/** Only when asked: it takes a week of reports. */
+@Composable
+private fun BaselineBlock(token: String, device: String) {
+    var asked by remember(device) { mutableStateOf(0) }
+    var answer by remember(device) { mutableStateOf<Fetched<Baseline?>?>(null) }
+    LaunchedEffect(token, device, asked) {
+        if (asked > 0) answer = loadBaseline(token, device)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SmallButton("Calcular el movimiento normal (7 días)") {
+            answer = null
+            asked++
+        }
+        val found = answer
+        when {
+            asked == 0 -> Unit
+            found == null -> Body("Calculando…")
+            found == Fetched.BadToken -> Body("La clave no es correcta.", warning = true)
+            found !is Fetched.Ok -> Body("Sin conexión con el servidor.", warning = true)
+            else -> found.data.let { if (it == null) Body("Aún no hay movimiento medido.") else BaselineFigures(it) }
+        }
+    }
+}
+
+@Composable
+private fun BaselineFigures(baseline: Baseline) = Column(
+    Modifier.fillMaxWidth().background(Metro.Cobalt).padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    @Composable
+    fun Pair(label: String, value: String, label2: String, value2: String) =
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Figure(label, value, Modifier.weight(1f))
+            Figure(label2, value2, Modifier.weight(1f))
+        }
+    Pair("movimiento normal", preciseText(baseline.usualAverage), "movimiento alto", preciseText(baseline.highAverage))
+    Pair("sacudida normal", strengthText(baseline.usualPeak), "sacudida alta", strengthText(baseline.highPeak))
+    Pair("sacudida máxima", strengthText(baseline.maxPeak), "de más de ${KNOCK_G.toInt()} g", "${baseline.jolts}")
+    Pair("días con datos", "${baseline.days}", "tiempo medido", durationText(baseline.secs))
+    Text(
+        "Mientras alguien lleva el móvil, de 5 en 5 minutos. «Alto»: solo 1 de cada 20 lo supera." +
+            if (baseline.days < BASELINE_DAYS) " Aún son pocos días para fiarse." else "",
+        color = Color.White, fontSize = 18.sp,
+    )
 }
 
 @Composable

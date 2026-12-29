@@ -85,6 +85,15 @@ $knockAt = integer($in, 'knock_at', 1, time() + MAX_CLOCK_AHEAD_SECS);
 if (($knock === null) !== ($knockAt === null)) {
     respond(400, ['error' => 'knock and knock_at go together']);
 }
+$motion = [
+    integer($in, 'motion_secs', 1, 7 * 86400),
+    integer($in, 'motion_avg', 0, 1000000),
+    integer($in, 'motion_peak', 0, 1000000),
+    integer($in, 'jolts', 0, 1000000),
+];
+if (!in_array(count(array_filter($motion, 'is_int')), [0, 4], true)) {
+    respond(400, ['error' => 'motion_secs, motion_avg, motion_peak and jolts go together']);
+}
 
 try {
     // A retry of a report that did arrive has the same id: stored once, still answered ok.
@@ -92,13 +101,14 @@ try {
     $insert = $db->prepare(
         'INSERT INTO reports
            (device, id, at, received_at, lat, lon, accuracy, battery, charging, steps,
-            plugged, moved, unlocks, screen_secs, version, knock, knock_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            plugged, moved, unlocks, screen_secs, version, knock, knock_at,
+            motion_secs, motion_avg, motion_peak, jolts)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (device, id) DO NOTHING'
     );
     $insert->execute([
         $device, $id, $at, time(), $lat, $lon, $accuracy, $battery,
-        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs, $version, $knock, $knockAt,
+        $charging, $steps, $plugged, $moved, $unlocks, $screenSecs, $version, $knock, $knockAt, ...$motion,
     ]);
     // It sends, so its setup is over.
     $db->prepare('UPDATE senders SET setup = NULL, setup_at = NULL WHERE device = ? AND setup IS NOT NULL')
