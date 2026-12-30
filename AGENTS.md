@@ -61,7 +61,12 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - `bash server/log.sh <device>` (asks for the reading token, so the user runs it): the log each phone sends hourly. Everything written with `Diary.note` ends up on the server, so the use alerts (`USE_ALERTS`) are left out of it.
 - `adb shell run-as uk.co.ekult.ping cat files/log.txt` (debug builds): the app's own log (`Diary`, 7 days): starts and how it last ended, network, reports, alert checks. Never put positions, tokens or her use of the phone in it. `adb logcat -s PingMetro` shows the same but only goes back an hour or two.
 
-## Status (2026-12-27)
+## Status (2026-12-30)
+- **Main goal now: debug the Samsung, and watch its battery use.** Installed by link on 2026-12-30: it shows «Funcionando» and appears on the g55. Before the link, the app had been set up with a key the server refused («La clave no es correcta»); a new link fixed it without uninstalling.
+- Samsung, to check (use the name shown on the g55 for `server/log.sh`):
+  - Battery: each `report:` line in the log has the level. Compare the drop per hour off the charger, at night and on days with walks, with the GPS starts (`position=new`) and the seconds measured by the accelerometer (`motion_secs`). There is no figure from before Ping to compare with, so also look at Settings > Battery on her phone. Do not add anything that keeps the sensors, GPS or CPU on longer until this is known.
+  - Gaps in the reports with the screen off, and how the app last ended: Samsung may stop it. The user was told that Ping is in «Never sleeping apps» (2026-12-30), but has not seen it: if there are gaps, check that first.
+  - Unlocks and tilt arrive; the accelerometer's range (`accelerometer=` in the log's state line, in g); false knocks.
 - Working on the moto: sending, also in simulated deep sleep and after a reboot; viewer. Built but not yet confirmed by the user: day map, activity summary, alerts, Metro viewer.
 - Overnight test passed on the moto (2026-12-26): no report lost, longest gap 9 min.
 - Install by link rehearsed on the moto g50 (2026-12-26) with v0.3: page, consent, permissions, start, and the pending step shown on the g55.
@@ -69,14 +74,14 @@ API, tests and deployment: [README.md](README.md). Phones: [DEVICE_INFO.md](DEVI
 - The g55 still has a build signed with the PC's debug key and sends with `PING_TOKEN`. Before deleting that token, give it its own key: uninstall, `bash server/invite.sh moto-g55 <name> --viewer`, and type the reading token again.
 - v0.7 published (2026-12-27): v0.6 plus fewer GPS starts. Updated over 0.4 on the g50 by cable (2026-12-27): key and permissions kept, starts by itself, first report stored. Not tried by link. With notifications off it sent nothing, as intended, and resumed once they were on. After switching the g50 on, Ping took about 4 min to start.
 - v0.9 published (2026-12-27): alerts for several phones. A real knock on the g50 (13.6 g onto a mattress) was detected with v0.8, and shown and notified on the g55; "stopped while out" not yet seen for real.
-- v0.8: knocks, "stopped while out", two homes. To check on the Samsung: battery use on a day with walks, the range of its accelerometer (`accelerometer=` in the log's state line, in g), and false knocks.
+- v0.8: knocks, "stopped while out", two homes.
 - A second viewer needs no link: install from `instalar.html`, choose «Ver la ubicación de otro» and type `PING_READ_TOKEN`. Alerts and homes are set on each viewer.
 - v0.10 published (2026-12-28, on the g55 as a debug build; the release build has not run on a phone yet): survives a lost alarm, and a position search that never answers. **Install this or later on the Samsung, never an earlier one.**
 - v0.11 published (2026-12-29): movement measured, with bars per hour and the 7-day baseline; its release build runs on the g50, the g55 has the same code as a debug build. First real walk (g50, 1 min): 2.4 g at most. A restart of the app loses what was measured since the last report. **Install this or later on the Samsung**, for its own baseline. The device `test` on the server is invented data.
 - v0.12 published (2026-12-29): only the viewer changes (knock ceiling, silence limit and "away" switch per phone in «avisos»). The knock filter has not worked on real data yet: it needs 5 days measured.
 - v0.13 published (2026-12-29): only the viewer changes («día» always starts with the list; the bar's «mapa» opens the day's map inside the app). Tried on the g55 as a debug build; the release build has not run on a phone yet.
-- On the Samsung, during the installation call: Settings > Battery > Background usage limits > «Never sleeping apps» > add Ping. The app cannot do or check this itself. «Forzar detención» and a phone that is off still stop it: only the viewer's silence alert tells.
-- Pending: install and test on the Samsung (by link, on a phone call; device `a13`); after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
+- On the Samsung: Settings > Battery > Background usage limits > «Never sleeping apps» > add Ping. The app cannot do or check this itself. «Forzar detención» and a phone that is off still stop it: only the viewer's silence alert tells.
+- Pending: after about a week of real days, check the limits of the use alerts (10:30, 5 h between 9 and 22) against her habits, usual times, and maybe "She's up". Idea, not decided: a "Llámame" button on her phone.
 - Fewer GPS starts: a tilt alone no longer counts (2026-12-27, on the g55 since 14:45, not yet measured). To do after measuring it: none while on the same Wi-Fi. Plan in [IDEAS.md](IDEAS.md).
 - Unlocks never reached the app before 1d74108 (2026-12-24 19:49), so first and last use are wrong until then. Fixed and confirmed on the moto; not yet on the Samsung.
 - Not checked: whether the hosting company keeps access logs (IP, times, and the device and dates in `reports.php`'s query) or backups of the database for more than 7 days.
