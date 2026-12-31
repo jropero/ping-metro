@@ -20,6 +20,7 @@ keystore.properties
 *.iml
 .DS_Store
 
-# Findings from the phones' logs: about her days, and the repo is public
+# Personal details and findings from the phones' logs: the repo is public
+/PRIVATE.md
 /findings/
 /samsung-log.txt
