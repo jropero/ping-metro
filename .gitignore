@@ -19,3 +19,7 @@ keystore.properties
 .idea/
 *.iml
 .DS_Store
+
+# Findings from the phones' logs: about her days, and the repo is public
+/findings/
+/samsung-log.txt
