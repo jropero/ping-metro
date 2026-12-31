@@ -201,7 +201,7 @@ fun ViewerScreen(store: Store, state: PingState) {
             if (menu) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { menu = false } })
             BarMenu(
                 menu, Modifier.align(Alignment.BottomCenter),
-                listOf("cambiar a enviar" to { store.setRole(Role.SEND) }),
+                radioMenu(context) + ("cambiar a enviar" to { store.setRole(Role.SEND) }),
             )
         }
         AppBar(

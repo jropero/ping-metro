@@ -62,6 +62,7 @@ class PingService : Service() {
     private lateinit var wakeLock: PowerManager.WakeLock
 
     private lateinit var activity: ActivityMonitor
+    private lateinit var radio: RadioProbe
 
     /** Only used by report(), one at a time. */
     private val fixes = FixPolicy()
@@ -80,6 +81,7 @@ class PingService : Service() {
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ping:report")
             .apply { setReferenceCounted(false) }
         activity = ActivityMonitor(this, ::knocked).also { it.start() }
+        radio = RadioProbe(this).also { it.start() }
         // Until 0.5 the alarm started the service itself. It survives the update, and that start would
         // show a notification she had swiped away.
         getSystemService(AlarmManager::class.java).cancel(
@@ -177,6 +179,7 @@ class PingService : Service() {
         running = null
         getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(connection)
         activity.stop()
+        radio.stop()
         scope.cancel()
         wakeLock.release()
         super.onDestroy()
@@ -186,6 +189,7 @@ class PingService : Service() {
         // Before looking for the position: moving during the search belongs to the next report.
         val seen = activity.take()
         val look = fixes.shouldLook(seen.mayBeElsewhere(lastSteps, activity.noticesMovement), uptime())
+        val newSteps = lastSteps?.let { before -> seen.steps?.minus(before) }
         lastSteps = seen.steps
         if (look) {
             val found = withTimeoutOrNull(LOCATION_GIVE_UP_MS) { currentLocation() }
@@ -222,6 +226,7 @@ class PingService : Service() {
                 jolts = seen.motion?.jolts,
             ),
         )
+        radio.sample(seen, newSteps, fixes.fix.takeIf { look })
         // Never log the position itself.
         val power = getSystemService(PowerManager::class.java)
         Diary.note("report: position=${if (fix == null) "none" else if (look) "new" else "same"} battery=${battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)} sleeping=${power.isDeviceIdleMode}")
